@@ -438,7 +438,7 @@
       detailDeleteBtn.setAttribute('data-armed', '1');
       detailDeleteBtn.classList.add('confirm');
       detailDeleteBtn.textContent = '정말 삭제할까요?';
-      deleteArmTimer = window.setTimeout(resetDelete, 3500);
+      deleteArmTimer = window.setTimeout(resetDelete, 6000);
       return;
     }
     var id = state.detailId;
