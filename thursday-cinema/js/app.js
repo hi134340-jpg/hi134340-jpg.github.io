@@ -206,9 +206,40 @@
     return list;
   }
 
+  /* ───────────── 티켓 절취선 노치 위치 ───────────── */
+  var notchObserver = null;
+  var notchResizeBound = false;
+  function setNotchY(card) {
+    var perf = card.querySelector('.tc-perf');
+    if (!perf) return;
+    var cr = card.getBoundingClientRect();
+    var pr = perf.getBoundingClientRect();
+    if (!cr.height) return;
+    card.style.setProperty('--notch-y', (pr.top + pr.height / 2 - cr.top).toFixed(2) + 'px');
+  }
+  function watchNotches(cards) {
+    if (typeof ResizeObserver === 'function') {
+      if (!notchObserver) {
+        notchObserver = new ResizeObserver(function (entries) {
+          entries.forEach(function (entry) { setNotchY(entry.target); });
+        });
+      }
+      cards.forEach(function (card) { notchObserver.observe(card); });
+    }
+    if (!notchResizeBound) {
+      notchResizeBound = true;
+      window.addEventListener('resize', function () {
+        Array.prototype.forEach.call(document.querySelectorAll('.ticket-card'), setNotchY);
+      });
+    }
+    cards.forEach(setNotchY);
+  }
+
   function renderArchive() {
     var wall = $('posterWall');
+    if (notchObserver) notchObserver.disconnect();
     wall.innerHTML = '';
+    var cards = [];
     var list = filteredMovies();
     var rated = state.movies.filter(function (m) { return avgOf(m) !== null; }).length;
     $('movieCount').textContent = String(state.movies.length);
@@ -266,9 +297,11 @@
       btn.addEventListener('click', function () { openDetail(m.id); });
       article.appendChild(btn);
 
+      cards.push(article);
       frag.appendChild(article);
     });
     wall.appendChild(frag);
+    watchNotches(cards);
     $('emptyArchive').hidden = list.length > 0;
   }
 

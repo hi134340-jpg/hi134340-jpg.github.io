@@ -197,7 +197,7 @@ img { max-width: 100%; }
   box-shadow: 0 8px 18px -10px rgba(179, 36, 58, .95), inset 0 1px 0 rgba(255, 230, 190, .28);
 }
 .tab:focus-visible, .btn:focus-visible, .btn-auth:focus-visible, .sort-btn:focus-visible,
-.ticket-card-btn:focus-visible, .wish-check:focus-visible, .wish-del:focus-visible, .modal-x:focus-visible {
+.wish-check:focus-visible, .wish-del:focus-visible, .modal-x:focus-visible {
   outline: 2px solid var(--gold); outline-offset: 2px;
 }
 
@@ -288,29 +288,51 @@ img { max-width: 100%; }
 .ticket-card {
   position: relative;
   border-radius: 14px;
+  overflow: hidden; /* 노치 링이 카드 밖으로 삐져나오지 않게 — 안쪽 반원 테두리만 남는다 */
+  background: transparent;
+  box-shadow:
+    0 22px 34px -24px rgba(0, 0, 0, .95),
+    0 4px 10px -6px rgba(0, 0, 0, .7);
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s;
+  --notch-r: 9px;
+  --notch-y: 62%; /* JS가 절취선 위치(px)로 갱신 */
+}
+/* 카드 표면 — 절취선 양옆 가장자리에 진짜 반원 펀치 홀을 뚫는다 (뒤의 페이지 배경이 비침) */
+.ticket-card::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  border-radius: 14px;
   border: 1px solid rgba(230, 184, 92, .34);
   background:
     radial-gradient(120% 60% at 50% 0%, rgba(230, 184, 92, .10), transparent 60%),
     linear-gradient(180deg, #1D1527 0%, #16101F 58%, #130F1C 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 236, 198, .10),
-    0 22px 34px -24px rgba(0, 0, 0, .95),
-    0 4px 10px -6px rgba(0, 0, 0, .7);
-  transition: transform .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s, border-color .28s;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 198, .10);
+  transition: border-color .28s;
+  -webkit-mask-image:
+    radial-gradient(circle var(--notch-r) at 0 var(--notch-y), transparent 0 calc(var(--notch-r) - 1px), #000 var(--notch-r)),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 0 calc(var(--notch-r) - 1px), #000 var(--notch-r));
+  mask-image:
+    radial-gradient(circle var(--notch-r) at 0 var(--notch-y), transparent 0 calc(var(--notch-r) - 1px), #000 var(--notch-r)),
+    radial-gradient(circle var(--notch-r) at 100% var(--notch-y), transparent 0 calc(var(--notch-r) - 1px), #000 var(--notch-r));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 .ticket-card:hover, .ticket-card:focus-within {
   transform: translateY(-5px);
-  border-color: rgba(246, 216, 142, .72);
   box-shadow:
-    inset 0 1px 0 rgba(255, 236, 198, .14),
     0 28px 38px -22px #000,
     0 0 28px -8px rgba(230, 184, 92, .45);
 }
+.ticket-card:hover::before, .ticket-card:focus-within::before {
+  border-color: rgba(246, 216, 142, .72);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 198, .14);
+}
 .ticket-card-btn {
+  position: relative; z-index: 1;
   display: block; width: 100%; padding: 0; border: 0; background: transparent;
   text-align: left; cursor: pointer; border-radius: 14px; color: inherit;
 }
-.ticket-card-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.ticket-card-btn:focus-visible { outline: none; }
+.ticket-card:has(.ticket-card-btn:focus-visible) { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 .tc-main { padding: 10px 10px 4px; }
 .tc-poster { position: relative; }
@@ -367,14 +389,15 @@ img { max-width: 100%; }
 
 /* 절취선 — 양옆 반원 펀치 노치 + 점선 */
 .tc-perf { position: relative; height: 18px; display: flex; align-items: center; }
-.tc-dash { flex: 1; margin: 0 11px; border-top: 1px dashed rgba(230, 184, 92, .40); }
+.tc-dash { flex: 1; margin: 0 12px; border-top: 1px dashed rgba(230, 184, 92, .40); }
+/* 노치 테두리 링 — 카드 밖 반쪽은 overflow: hidden에 잘려 안쪽 반원만 남는다 (펀치 홀은 ::before 마스크가 뚫음) */
 .tc-notch {
   position: absolute; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%;
-  background: #0C0A11; border: 1px solid rgba(230, 184, 92, .42);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .85);
+  background: transparent; border: 1px solid rgba(230, 184, 92, .42);
+  pointer-events: none;
 }
-.tc-notch.l { left: -10px; }
-.tc-notch.r { right: -10px; }
+.tc-notch.l { left: -9px; }
+.tc-notch.r { right: -9px; }
 
 /* 티켓 스텁 — 상영 번호 · 상영일 · 재희/고고 평점 */
 .tc-stub {
