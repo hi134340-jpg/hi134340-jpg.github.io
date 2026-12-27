@@ -621,6 +621,7 @@ img { max-width: 100%; }
 .ticket::-webkit-scrollbar-track { background: transparent; }
 .ticket::-webkit-scrollbar-thumb { background: rgba(230, 184, 92, .38); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
 .ticket::-webkit-scrollbar-thumb:hover { background: rgba(230, 184, 92, .6); border: 2px solid transparent; background-clip: content-box; }
+.ticket:focus { outline: none; }
 
 .ticket-stub {
   display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 22px;

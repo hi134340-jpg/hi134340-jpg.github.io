@@ -711,8 +711,9 @@
     if (!wrap) return;
     wrap.hidden = false;
     document.body.style.overflow = 'hidden';
-    var modal = wrap.querySelector('.modal');
-    if (modal) setTimeout(function () { try { modal.focus(); } catch (e) {} }, 30);
+    /* 상세 티켓은 .ticket이 스크롤 컨테이너라 포커스를 거기로 옮긴다 — 키보드 PageDown/화살표로도 긴 감상평을 내릴 수 있게 */
+    var modal = wrap.querySelector('.ticket') || wrap.querySelector('.modal');
+    if (modal) setTimeout(function () { try { modal.focus({ preventScroll: true }); } catch (e) {} }, 30);
   }
   function closeModal(name) {
     var map = { detail: 'detailWrap', editor: 'editorWrap', wish: 'wishWrap' };
