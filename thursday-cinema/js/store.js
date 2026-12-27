@@ -3,10 +3,9 @@
  *
  *   · Firestore `thursdayCinema` 컬렉션을 onSnapshot으로 실시간 구독합니다. (누구나 읽기 가능 — 로그인 불필요)
  *   · 컬렉션은 비어 있을 때(아직 옮기기 전) 노션 스냅샷(defaults.js)을 보여 줍니다.
- *   · 관리자(hi134340@gmail.com)가 Google 로그인하면
+ *   · Google 로그인한 사용자라면 누구나(request.auth != null)
  *       - 비어 있는 컬렉션에 노션 스냅샷을 한 번에 옮겨 담고(시드),
  *       - 상영 기록 추가·수정·삭제와 '보고 싶은 영화' 체크·추가·삭제를 할 수 있습니다.
- *     - 다른 구글 계정으로 로그인하면 즉시 signOut() 하고 안내 문구를 띄웁니다.
  *   · 설정이 없으면(로컬 미리보기 등) 'local' 모드로 동작합니다.
  *
  * 상태(status): 'idle' | 'connecting' | 'live' | 'defaults' | 'error' | 'local'
@@ -84,9 +83,6 @@
     var config = options.firebaseConfig || null;
     var syncOpts = options.syncOptions || {};
     var collectionName = syncOpts.collection || 'thursdayCinema';
-    var allowedEmail = String(syncOpts.allowedEmail || 'hi134340@gmail.com').trim();
-    var allowedLower = allowedEmail.toLowerCase();
-
     var dataState = { movies: [], wishes: [], source: 'defaults' };
     var dataListeners = [];
     var authListeners = [];
@@ -145,21 +141,12 @@
     function handleUser(user) {
       authState.resolved = true;
       authState.busy = false;
-      var email = user && user.email ? String(user.email).toLowerCase() : '';
-      if (user && email === allowedLower) {
+      /* Google 로그인한 사용자라면 누구나 편집할 수 있습니다. */
+      if (user) {
         authState.user = user;
         authState.error = '';
         emitAuth();
         maybeSeed();
-        return;
-      }
-      if (user) {
-        authState.user = null;
-        authState.error = '허용된 계정이 아닙니다 (' + allowedEmail + '만 접근 가능)';
-        emitAuth();
-        if (fbMods && fbAuth) {
-          try { fbMods.auth.signOut(fbAuth).catch(function () {}); } catch (e) {}
-        }
         return;
       }
       authState.user = null;
@@ -213,7 +200,7 @@
       });
     }
 
-    /* ── 쓰기 (관리자만) ── */
+    /* ── 쓰기 (Google 로그인한 사용자 누구나) ── */
     function notReadyError(code) {
       var e = new Error(code || 'not-ready');
       e.code = code || 'not-ready';
@@ -245,7 +232,7 @@
     }
 
     function addMovie(data) {
-      if (!canWrite()) return Promise.reject(notReadyError('not-admin'));
+      if (!canWrite()) return Promise.reject(notReadyError('auth-required'));
       var payload = cleanMovie(data);
       var now = Date.now();
       var maxOrder = 0;
@@ -258,7 +245,7 @@
     }
 
     function updateMovie(id, data) {
-      if (!canWrite()) return Promise.reject(notReadyError('not-admin'));
+      if (!canWrite()) return Promise.reject(notReadyError('auth-required'));
       var payload = cleanMovie(data);
       payload.kind = 'movie';
       payload.updatedAt = Date.now();
@@ -266,12 +253,12 @@
     }
 
     function deleteMovie(id) {
-      if (!canWrite()) return Promise.reject(notReadyError('not-admin'));
+      if (!canWrite()) return Promise.reject(notReadyError('auth-required'));
       return fbMods.fs.deleteDoc(fbMods.fs.doc(fbDb, collectionName, id));
     }
 
     function addWish(text) {
-      if (!canWrite()) return Promise.reject(notReadyError('not-admin'));
+      if (!canWrite()) return Promise.reject(notReadyError('auth-required'));
       var now = Date.now();
       var maxOrder = 0;
       for (var i = 0; i < dataState.wishes.length; i++) if (dataState.wishes[i].order > maxOrder) maxOrder = dataState.wishes[i].order;
@@ -280,16 +267,16 @@
     }
 
     function setWishDone(id, done) {
-      if (!canWrite()) return Promise.reject(notReadyError('not-admin'));
+      if (!canWrite()) return Promise.reject(notReadyError('auth-required'));
       return fbMods.fs.updateDoc(fbMods.fs.doc(fbDb, collectionName, id), { done: !!done, updatedAt: Date.now() });
     }
 
     function deleteWish(id) {
-      if (!canWrite()) return Promise.reject(notReadyError('not-admin'));
+      if (!canWrite()) return Promise.reject(notReadyError('auth-required'));
       return fbMods.fs.deleteDoc(fbMods.fs.doc(fbDb, collectionName, id));
     }
 
-    /* ── 노션 스냅샷 → Firestore로 한 번에 옮기기 (빈 컬렉션일 때, 관리자 로그인 시) ── */
+    /* ── 노션 스냅샷 → Firestore로 한 번에 옮기기 (빈 컬렉션일 때, 로그인 시) ── */
     function maybeSeed() {
       if (!canWrite() || !lastSnapEmpty || seeding || seededOnce) return Promise.resolve(false);
       var snap = defaultsSnapshot();
@@ -439,8 +426,7 @@
         return function () { var i = statusListeners.indexOf(fn); if (i >= 0) statusListeners.splice(i, 1); };
       },
       getStatus: function () { return status; },
-      getMode: function () { return mode; },
-      getAllowedEmail: function () { return allowedEmail; }
+      getMode: function () { return mode; }
     };
   }
 

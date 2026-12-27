@@ -5,7 +5,8 @@
 
 - 검색 노출 차단: `<meta name="robots" content="noindex, nofollow">`
 - 디자인: 극장 다크(`#0D0C11`~`#16131D`) + 벨벳 버건디(`#8C1D2F`) + 금빛(`#E6B85C`), 마키 전구 · 영사기 스포트라이트 · 필름 그레인
-- 세 탭: **상영작 아카이브**(포스터 월 · 검색 · 정렬) / **상영 예정작**(보고 싶은 영화 체크리스트) / **극장 통계**
+- 세 탭: **상영작 아카이브**(티켓 모양 영화 카드 · 검색 · 정렬) / **상영 예정작**(보고 싶은 영화 체크리스트) / **극장 통계**
+- 영화 카드: 포스터·제목·감독/연도가 든 메인 영역 + 절취선(양옆 반원 노치·점선) + 티켓 스텁(상영 번호 `NO. 001`~ · 상영일 · 재희/고고 평점)
 - 포스터를 누르면 **티켓 스텁 모양 상세 모달**이 열려 재희·고고의 평점과 감상평을 나란히 보여 줍니다 (모바일은 위아래).
 
 ## 구성
@@ -15,7 +16,7 @@ thursday-cinema/
 ├── index.html              화면
 ├── css/style.css           클래식 영화관 테마
 ├── js/defaults.js          노션 스냅샷 (영화 87편 · 보고 싶은 영화 34편, 2026-12-27 추출)
-├── js/store.js             Firestore 실시간 구독 + 관리자 인증/쓰기
+├── js/store.js             Firestore 실시간 구독 + Google 로그인 인증/쓰기
 ├── js/app.js               렌더링 · 모달 · 통계 · 편집 폼
 ├── firebase-config.js      FIREBASE_CONFIG + THURSDAY_SYNC (컬렉션 thursdayCinema)
 ├── posters/                로컬 포스터 이미지 83장 (파일명 = 노션 페이지 id)
@@ -32,7 +33,7 @@ thursday-cinema/
 ## Firestore (프로젝트 `daeun-mandalart-2027` · 컬렉션 `thursdayCinema`)
 
 - **읽기**: 누구나 (`allow read: if true;`)
-- **쓰기**: `hi134340@gmail.com` Google 로그인 시에만
+- **쓰기**: Google 로그인한 모든 사용자 (`request.auth != null`)
 - 문서 한 개 = 영화 한 편 또는 보고 싶은 영화 한 줄
 
 | 필드 | 영화(`kind: "movie"`) | 보고 싶은 영화(`kind: "wish"`) |
@@ -48,8 +49,8 @@ thursday-cinema/
 | `order`, `createdAt`, `updatedAt` | 정렬·시각 | 정렬·시각 |
 
 - 컬렉션이 비어 있으면 노션 스냅샷(`js/defaults.js`)을 그대로 보여 줍니다.
-- 관리자(`hi134340@gmail.com`)가 처음 로그인하면 빈 컬렉션에 스냅샷을 한 번에 옮겨 담고, 그때부터 폰·PC가 실시간 동기화됩니다.
-- 관리자는 화면에서 **새 상영 기록 추가 · 수정 · 삭제**, **보고 싶은 영화 체크 · 추가 · 삭제**를 할 수 있습니다.
+- Google 로그인하면 빈 컬렉션에 스냅샷을 한 번에 옮겨 담고, 그때부터 폰·PC가 실시간 동기화됩니다.
+- Google 로그인한 사용자라면 누구나 화면에서 **새 상영 기록 추가 · 수정 · 삭제**, **보고 싶은 영화 체크 · 추가 · 삭제**를 할 수 있습니다.
 
 ### Firestore 규칙
 
@@ -70,7 +71,7 @@ service cloud.firestore {
     }
     match /thursdayCinema/{docId} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.token.email == 'hi134340@gmail.com';
+      allow write: if request.auth != null;
     }
   }
 }
@@ -87,7 +88,7 @@ cd sites && python3 -m http.server 8000
 
 1. 노션 DB(`13874e84-adf1-8175-b9b5-000b7fd1a49a`)·토글(`13874e84-adf1-810f-a587-f67e3412a90b`)을 다시 조회해 `js/defaults.js` 스냅샷을 갱신하고,
 2. `sites/thursday-cinema/`를 `work/hi134340-jpg.github.io/thursday-cinema/`로 복사해 commit → push.
-   (관리자로 Firestore에 이미 옮긴 뒤라면 화면에서 직접 추가·수정하는 편이 더 빠릅니다.)
+   (Firestore에 이미 옮긴 뒤라면 화면에서 직접 추가·수정하는 편이 더 빠릅니다.)
 
 ## 참고
 

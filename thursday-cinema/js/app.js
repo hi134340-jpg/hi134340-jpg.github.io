@@ -32,7 +32,7 @@
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
   }
-  function isAdmin() { return !!(state.auth.user && state.auth.user.email); }
+  function isSignedIn() { return !!(state.auth.user && state.auth.user.email); }
 
   function norm(s) {
     return String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}_]+/gu, '');
@@ -140,16 +140,40 @@
     return box;
   }
 
-  function buildScoreChips(m) {
-    var wrap = make('div', 'plaque-scores');
+  function buildSerialMap() {
+    /* 관람일이 빠른 순서대로 NO. 001부터 — 가장 최근 상영작이 가장 큰 번호를 받습니다. */
+    var arr = state.movies.slice().sort(function (a, b) {
+      var da = a.date || '', db = b.date || '';
+      if (da !== db) return da < db ? -1 : 1;
+      return (b.order || 0) - (a.order || 0);
+    });
+    var map = {};
+    arr.forEach(function (m, i) { map[m.id] = i + 1; });
+    return map;
+  }
+  function screeningNo(map, m) {
+    var n = map[m.id];
+    return n ? 'NO. ' + String(n).padStart(3, '0') : 'NO. —';
+  }
+
+  /* 티켓 스텁의 평점 칸 (재희 / 고고) */
+  function buildStubScores(m) {
+    var wrap = make('div', 'tc-scores');
     var hasJ = m.jaehee !== null && m.jaehee !== undefined;
     var hasG = m.gogo !== null && m.gogo !== undefined;
     if (!hasJ && !hasG) {
-      wrap.appendChild(make('span', 'chip none', '평점 전'));
+      wrap.appendChild(make('span', 'tscore-none', '평점 전'));
       return wrap;
     }
-    if (hasJ) wrap.appendChild(make('span', 'chip jae', '재희 ' + fmtScore1(m.jaehee)));
-    if (hasG) wrap.appendChild(make('span', 'chip gogo', '고고 ' + fmtScore1(m.gogo)));
+    if (hasJ !== hasG) wrap.className += ' single';
+    function cell(cls, who, val) {
+      var c = make('span', 'tscore ' + cls);
+      c.appendChild(make('span', 'who', who));
+      c.appendChild(make('span', 'val', fmtScore1(val)));
+      return c;
+    }
+    if (hasJ) wrap.appendChild(cell('jae', '재희', m.jaehee));
+    if (hasG) wrap.appendChild(cell('gogo', '고고', m.gogo));
     return wrap;
   }
 
@@ -189,34 +213,58 @@
     var rated = state.movies.filter(function (m) { return avgOf(m) !== null; }).length;
     $('movieCount').textContent = String(state.movies.length);
     $('ratedCount').textContent = String(rated);
+    var serials = buildSerialMap();
 
     var frag = document.createDocumentFragment();
     list.forEach(function (m) {
       var avg = avgOf(m);
-      var article = make('article', 'frame');
+      var article = make('article', 'frame ticket-card');
       article.setAttribute('data-movie-id', m.id);
 
-      var btn = make('button', 'frame-btn');
+      var btn = make('button', 'ticket-card-btn');
       btn.type = 'button';
       btn.setAttribute('aria-label', m.title + ' 상세 보기');
-      btn.appendChild(buildPosterBox(m));
+
+      /* 메인 영역 — 포스터 · 제목 · 감독/연도 */
+      var main = make('div', 'tc-main');
+      var posterWrap = make('div', 'tc-poster');
+      posterWrap.appendChild(buildPosterBox(m));
       if (avg !== null) {
         var seal = make('span', 'seal' + (avg <= 2.5 ? ' low' : ''));
         seal.appendChild(make('span', 's-star', '★'));
         seal.appendChild(make('span', 's-num', fmtScore(avg)));
-        btn.appendChild(seal);
+        posterWrap.appendChild(seal);
       }
+      main.appendChild(posterWrap);
+
+      var info = make('div', 'tc-info');
+      info.appendChild(make('h3', 'tc-title', m.title));
+      var metaBits = [];
+      if (m.date) metaBits.push(m.date.slice(0, 4));
+      if (m.directors && m.directors.length) metaBits.push(m.directors.join(' · '));
+      info.appendChild(make('p', 'tc-meta', metaBits.join(' · ') || '상영 정보 없음'));
+      main.appendChild(info);
+      btn.appendChild(main);
+
+      /* 절취선 — 양옆 반원 펀치 노치 + 점선 */
+      var perf = make('div', 'tc-perf');
+      perf.setAttribute('aria-hidden', 'true');
+      perf.appendChild(make('span', 'tc-notch l'));
+      perf.appendChild(make('span', 'tc-dash'));
+      perf.appendChild(make('span', 'tc-notch r'));
+      btn.appendChild(perf);
+
+      /* 티켓 스텁 — 상영 번호 · 상영일 · 재희/고고 평점 */
+      var stub = make('div', 'tc-stub');
+      var row = make('div', 'tc-row');
+      row.appendChild(make('span', 'tc-no', screeningNo(serials, m)));
+      row.appendChild(make('span', 'tc-date', m.date ? fmtDate(m.date) : '날짜 미정'));
+      stub.appendChild(row);
+      stub.appendChild(buildStubScores(m));
+      btn.appendChild(stub);
+
       btn.addEventListener('click', function () { openDetail(m.id); });
       article.appendChild(btn);
-
-      var plaque = make('div', 'plaque');
-      plaque.appendChild(make('h3', 'plaque-title', m.title));
-      var metaBits = [];
-      if (m.date) metaBits.push(fmtDate(m.date));
-      if (m.directors && m.directors.length) metaBits.push(m.directors.join(' · '));
-      plaque.appendChild(make('p', 'plaque-meta', metaBits.join(' · ') || '상영 정보 없음'));
-      plaque.appendChild(buildScoreChips(m));
-      article.appendChild(plaque);
 
       frag.appendChild(article);
     });
@@ -240,7 +288,7 @@
 
     var host = $('wishList');
     host.innerHTML = '';
-    var admin = isAdmin();
+    var admin = isSignedIn();
 
     function group(title, icon, items, emptyText) {
       var g = make('div', 'wish-group');
@@ -265,7 +313,7 @@
         chk.textContent = '✓';
         if (!admin) {
           chk.disabled = true;
-          chk.title = '관리자 로그인 후 체크할 수 있어요';
+          chk.title = 'Google 로그인 후 체크할 수 있어요';
         } else {
           chk.addEventListener('click', function () {
             chk.disabled = true;
@@ -560,7 +608,7 @@
       info.appendChild(make('p', 'stub-empty', '아직 감상평이 없어요. 감상평을 남기면 이 티켓에 함께 인쇄됩니다.'));
     }
 
-    if (isAdmin()) {
+    if (isSignedIn()) {
       var actions = make('div', 'stub-actions');
       var editBtn = make('button', 'btn soft', '✏️ 수정');
       editBtn.type = 'button';
@@ -588,8 +636,7 @@
     host.appendChild(reviews);
 
     var foot = make('div', 'ticket-foot');
-    var serial = (String(m.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(-4) || '0000').toUpperCase();
-    foot.appendChild(make('span', '', 'NO. ' + serial + ' · 목요명화'));
+    foot.appendChild(make('span', '', screeningNo(buildSerialMap(), m) + ' · 목요명화'));
     foot.appendChild(make('span', 'barcode'));
     foot.appendChild(make('span', '', fmtDate(m.date)));
     host.appendChild(foot);
@@ -743,8 +790,8 @@
 
   function writeErrorMessage(e) {
     var code = (e && e.code) || '';
-    if (code === 'permission-denied') return '권한이 없어요. 관리자(hi134340@gmail.com)로 로그인했는지 확인해 주세요.';
-    if (code === 'not-admin') return '관리자 로그인 후에만 저장할 수 있어요.';
+    if (code === 'permission-denied') return '권한이 없어요. Google 로그인 상태를 확인한 뒤 다시 시도해 주세요.';
+    if (code === 'auth-required' || code === 'not-admin') return 'Google 로그인 후에만 저장할 수 있어요.';
     if (code === 'not-ready') return '아직 연결 중이에요. 잠시 후 다시 시도해 주세요.';
     if (code === 'unavailable') return '인터넷 연결이 불안정해요. 잠시 후 다시 시도해 주세요.';
     return '저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -796,9 +843,10 @@
     var noticeText = $('authNoticeText');
 
     loginBtn.disabled = !a.resolved || a.busy || !!a.user;
-    loginBtn.textContent = a.busy ? '로그인 중…' : '관리자 로그인';
+    loginBtn.textContent = a.busy ? '로그인 중…' : 'Google 로그인';
     logoutBtn.hidden = !a.user;
     badge.hidden = !a.user;
+    if (a.user) badge.title = a.user.email || '';
 
     var showNotice = !!a.error && !state.noticeClosed;
     notice.hidden = !showNotice;
@@ -937,7 +985,7 @@
       renderWishlist();
       if (state.tab === 'stats') renderStats();
       if (state.detailId) {
-        // 상세 모달이 열려 있으면 최신 데이터로 다시 그리기 (관리자 수정 반영)
+        // 상세 모달이 열려 있으면 최신 데이터로 다시 그리기 (수정 반영)
         var stillThere = findMovie(state.detailId);
         if (stillThere) openDetail(state.detailId); else closeModal('detail');
       }
