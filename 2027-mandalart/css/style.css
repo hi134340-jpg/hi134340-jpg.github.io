@@ -91,13 +91,12 @@ body{
   min-height:100dvh;
   font-family:var(--font);
   color:var(--ink);
-  background:#bfe6ff;
+  background: transparent;
   padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 12px);
   overflow-x:hidden;
   -webkit-font-smoothing:antialiased;
   text-rendering:optimizeLegibility;
 }
-:root[data-theme="dark"] body{ background:#041826; }
 body.sheet-open{ overflow:hidden; }
 
 button{ font-family:inherit; }
