@@ -9,7 +9,7 @@
 <meta name="description" content="밀린 독서 모임 — 밀리의 서재가 영원히 밀리고 있는 소녀들 10명의 멤버별 책장과 독서 통계.">
 <title>밀린 독서 모임 · 우리들의 책장</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%96%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=20261227a">
+<link rel="stylesheet" href="css/style.css?v=20261227b">
 </head>
 <body>
 
@@ -62,10 +62,15 @@
         <button type="button" class="seg-btn active" data-fstatus="all">전체</button>
         <button type="button" class="seg-btn" data-fstatus="done">✅ 완독</button>
         <button type="button" class="seg-btn" data-fstatus="reading">📖 읽는 중</button>
+        <button type="button" class="seg-btn" data-fstatus="paused">⏸️ 읽기 중단</button>
+      </div>
+      <div class="seg seg-month" role="group" aria-label="기간 선택">
+        <button type="button" class="seg-btn active" data-fmonth="current" id="fThisMonth" aria-pressed="true">📅 이번 달</button>
+        <button type="button" class="seg-btn" data-fmonth="all" id="fAllMonths" aria-pressed="false">🗓 전체 기간</button>
       </div>
       <label class="select-wrap">
-        <span class="sr-only">이달의 월</span>
-        <select id="fMonth" class="f-select"></select>
+        <span class="sr-only">다른 달 보기</span>
+        <select id="fMonth" class="f-select" aria-label="다른 달 보기"></select>
       </label>
       <label class="search-wrap">
         <span class="sr-only">검색</span>
@@ -73,7 +78,7 @@
         <input id="fSearch" class="f-search" type="search" placeholder="제목 · 지은이 · 출판사 검색" autocomplete="off" enterkeyhint="search">
       </label>
       <span class="f-count" id="fCount"></span>
-      <button type="button" class="f-reset" id="fReset" hidden>초기화</button>
+      <button type="button" class="f-reset" id="fReset" data-action="reset-filter" hidden>초기화</button>
     </div>
 
     <div id="allSections"></div>
@@ -88,6 +93,7 @@
         <button type="button" class="seg-btn active" data-fstatus="all">전체</button>
         <button type="button" class="seg-btn" data-fstatus="done">✅ 완독</button>
         <button type="button" class="seg-btn" data-fstatus="reading">📖 읽는 중</button>
+        <button type="button" class="seg-btn" data-fstatus="paused">⏸️ 읽기 중단</button>
       </div>
       <label class="select-wrap">
         <span class="sr-only">이달의 월</span>
@@ -99,7 +105,7 @@
         <input id="mSearch" class="f-search" type="search" placeholder="이 책장에서 검색" autocomplete="off" enterkeyhint="search">
       </label>
       <span class="f-count" id="mCount"></span>
-      <button type="button" class="f-reset" id="mReset" hidden>초기화</button>
+      <button type="button" class="f-reset" id="mReset" data-action="reset-filter" hidden>초기화</button>
     </div>
 
     <div id="memberShelf"></div>
@@ -145,6 +151,6 @@
 <script src="js/defaults.js"></script>
 <script src="js/stats.js"></script>
 <script src="js/store.js"></script>
-<script src="js/app.js"></script>
+<script src="js/app.js?v=20261227b"></script>
 </body>
 </html>

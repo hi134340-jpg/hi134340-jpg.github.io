@@ -65,16 +65,29 @@
     return y + '-' + ('0' + m).slice(-2);
   }
 
+  function thisMonth() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+  }
+
+  /* 완독이 아니고 '이달의'가 지나버린 달(< 이번 달)이면 '읽기 중단', 이번 달·이후 달의 미완독만 '읽는 중' */
+  function statusOf(book, curMonth) {
+    if (book && book.done) return 'done';
+    var mo = book && book.month ? String(book.month) : '';
+    return (mo && mo >= curMonth) ? 'reading' : 'paused';
+  }
+
   /* ── 통계 계산 ── */
-  function compute(books, members) {
+  function compute(books, members, currentMonth) {
     books = books || [];
     members = members || [];
+    var curMonth = currentMonth || thisMonth();
 
     var memMap = {};
     var mstats = members.map(function (m, idx) {
       var st = {
         slug: m.slug, name: m.name, color: m.color, mid: m.mid, soft: m.soft, soft2: m.soft2, avatar: m.avatar,
-        idx: idx, total: 0, done: 0, reading: 0, donePages: 0, readingPages: 0,
+        idx: idx, total: 0, done: 0, reading: 0, paused: 0, donePages: 0, readingPages: 0, pausedPages: 0,
         countedPages: 0, rate: 0, pageRank: 0, doneRank: 0, topCategory: null
       };
       memMap[m.name] = st;
@@ -88,15 +101,20 @@
 
     books.forEach(function (b) {
       var pages = Math.max(0, Number(b.pages) || 0);
-      var done = !!b.done;
+      var status = statusOf(b, curMonth);
+      var done = status === 'done';
       var excluded = !!b.excluded;     /* 노션 '페이지 합계' 관계 없음 → 합계 제외 */
       var st = memMap[b.member];
       if (st) {
         st.total += 1;
-        if (done) st.done += 1; else st.reading += 1;
+        if (status === 'done') st.done += 1;
+        else if (status === 'reading') st.reading += 1;
+        else st.paused += 1;
         if (!excluded) {
           st.countedPages += pages;
-          if (done) st.donePages += pages; else st.readingPages += pages;
+          if (status === 'done') st.donePages += pages;
+          else if (status === 'reading') st.readingPages += pages;
+          else st.pausedPages += pages;
         }
       } else if (done && !excluded) {
         unknownMemberPagesDone += pages;
@@ -105,13 +123,17 @@
       /* 월별 */
       var mo = b.month || '';
       if (mo) {
-        if (!monthsMap[mo]) monthsMap[mo] = { month: mo, total: 0, done: 0, reading: 0, pagesDone: 0, pagesReading: 0, pagesTotal: 0 };
+        if (!monthsMap[mo]) monthsMap[mo] = { month: mo, total: 0, done: 0, reading: 0, paused: 0, pagesDone: 0, pagesReading: 0, pagesPaused: 0, pagesTotal: 0 };
         var mm = monthsMap[mo];
         mm.total += 1;
-        if (done) mm.done += 1; else mm.reading += 1;
+        if (status === 'done') mm.done += 1;
+        else if (status === 'reading') mm.reading += 1;
+        else mm.paused += 1;
         if (!excluded) {
           mm.pagesTotal += pages;
-          if (done) mm.pagesDone += pages; else mm.pagesReading += pages;
+          if (status === 'done') mm.pagesDone += pages;
+          else if (status === 'reading') mm.pagesReading += pages;
+          else mm.pagesPaused += pages;
         }
       }
 
@@ -161,7 +183,7 @@
     if (monthKeys.length) {
       var cur = monthKeys[0], last = monthKeys[monthKeys.length - 1], guard = 0;
       while (cur <= last && guard < 400) {
-        months.push(monthsMap[cur] || { month: cur, total: 0, done: 0, reading: 0, pagesDone: 0, pagesReading: 0, pagesTotal: 0 });
+        months.push(monthsMap[cur] || { month: cur, total: 0, done: 0, reading: 0, paused: 0, pagesDone: 0, pagesReading: 0, pagesPaused: 0, pagesTotal: 0 });
         cur = nextMonth(cur);
         guard += 1;
       }
@@ -172,9 +194,12 @@
     var totalBooks = books.length;
     categories.forEach(function (c) { c.pct = totalBooks ? Math.round(c.count / totalBooks * 1000) / 10 : 0; });
 
-    var doneCount = 0, excludedCount = 0, excludedPages = 0;
+    var doneCount = 0, readingCount = 0, pausedCount = 0, excludedCount = 0, excludedPages = 0;
     books.forEach(function (b) {
-      if (b.done) doneCount += 1;
+      var s = statusOf(b, curMonth);
+      if (s === 'done') doneCount += 1;
+      else if (s === 'reading') readingCount += 1;
+      else pausedCount += 1;
       if (b.excluded) {
         excludedCount += 1;
         if (b.done) excludedPages += Math.max(0, Number(b.pages) || 0);
@@ -182,14 +207,17 @@
     });
     var donePages = mstats.reduce(function (s, m) { return s + m.donePages; }, 0) + unknownMemberPagesDone;
     var inProgressPages = mstats.reduce(function (s, m) { return s + m.readingPages; }, 0);
+    var pausedPages = mstats.reduce(function (s, m) { return s + m.pausedPages; }, 0);
 
     var totals = {
       books: totalBooks,
       done: doneCount,
-      reading: totalBooks - doneCount,
+      reading: readingCount,
+      paused: pausedCount,
       doneRate: totalBooks ? Math.round(doneCount / totalBooks * 1000) / 10 : 0,
       donePages: donePages,
       inProgressPages: inProgressPages,
+      pausedPages: pausedPages,
       members: members.length,
       activeMembers: mstats.filter(function (m) { return m.total > 0; }).length,
       excludedCount: excludedCount,
@@ -286,15 +314,17 @@
       var rank = i + 1;
       var solidVal = metric === 'pages' ? m.donePages : m.done;
       var lightVal = metric === 'pages' ? m.readingPages : m.reading;
+      var pausedVal = metric === 'pages' ? m.pausedPages : m.paused;
       var solidW = Math.min(100, solidVal / max * 100);
       var lightW = Math.min(100 - solidW, lightVal / max * 100);
+      var pausedW = Math.min(100 - solidW - lightW, pausedVal / max * 100);
       var mainVal, subVal;
       if (metric === 'pages') {
         mainVal = fmt(m.donePages) + 'p';
-        subVal = '완독 ' + fmt(m.done) + '권 · 읽는 중 ' + fmt(m.reading) + '권';
+        subVal = '완독 ' + fmt(m.done) + '권 · 읽는 중 ' + fmt(m.reading) + '권 · 읽기 중단 ' + fmt(m.paused) + '권';
       } else {
         mainVal = fmt(m.done) + '권';
-        subVal = fmt(m.donePages) + 'p · 읽는 중 ' + fmt(m.reading) + '권';
+        subVal = fmt(m.donePages) + 'p · 읽는 중 ' + fmt(m.reading) + '권 · 읽기 중단 ' + fmt(m.paused) + '권';
       }
       return '<div class="membar" style="--mc:' + m.color + ';--mc-mid:' + m.mid + ';--mc-soft:' + m.soft + '">' +
         '<div class="membar-who">' +
@@ -302,9 +332,10 @@
           '<img class="mava" src="' + esc(m.avatar) + '" alt="" width="30" height="30" loading="lazy">' +
           '<b>' + esc(m.name) + '</b>' +
         '</div>' +
-        '<div class="membar-track" role="img" aria-label="' + esc(m.name) + ' 완독 ' + (metric === 'pages' ? fmt(m.donePages) + '페이지' : fmt(m.done) + '권') + ', 읽는 중 ' + (metric === 'pages' ? fmt(m.readingPages) + '페이지' : fmt(m.reading) + '권') + '">' +
+        '<div class="membar-track" role="img" aria-label="' + esc(m.name) + ' 완독 ' + (metric === 'pages' ? fmt(m.donePages) + '페이지' : fmt(m.done) + '권') + ', 읽는 중 ' + (metric === 'pages' ? fmt(m.readingPages) + '페이지' : fmt(m.reading) + '권') + ', 읽기 중단 ' + (metric === 'pages' ? fmt(m.pausedPages) + '페이지' : fmt(m.paused) + '권') + '">' +
           (solidW > 0 ? '<span class="mseg-solid" style="width:' + solidW.toFixed(2) + '%"></span>' : '') +
           (lightW > 0 ? '<span class="mseg-light" style="width:' + lightW.toFixed(2) + '%"></span>' : '') +
+          (pausedW > 0 ? '<span class="mseg-paused" style="width:' + pausedW.toFixed(2) + '%"></span>' : '') +
         '</div>' +
         '<div class="membar-val"><b>' + mainVal + '</b><small>' + subVal + '</small></div>' +
       '</div>';
@@ -334,18 +365,21 @@
       var total = metric === 'pages' ? m.pagesTotal : m.total;
       var done = metric === 'pages' ? m.pagesDone : m.done;
       var reading = metric === 'pages' ? m.pagesReading : m.reading;
+      var paused = metric === 'pages' ? (m.pagesPaused || 0) : (m.paused || 0);
       var ratio = total / axisMax;
       var solidPct = total > 0 ? done / total * 100 : 0;
-      var lightPct = total > 0 ? 100 - solidPct : 0;
+      var lightPct = total > 0 ? reading / total * 100 : 0;
+      var pausedPct = total > 0 ? Math.max(0, 100 - solidPct - lightPct) : 0;
       var sp = String(m.month).split('-');
       var yr = sp[0].slice(2), mm = sp[1] ? String(Number(sp[1])) : '';
       var active = m.month === selected;
-      var aria = monthLabel(m.month) + ' 등록 ' + fmt(m.total) + '권, 완독 ' + fmt(m.done) + '권, 완독 페이지 ' + fmt(m.pagesDone) + 'p';
+      var aria = monthLabel(m.month) + ' 등록 ' + fmt(m.total) + '권, 완독 ' + fmt(m.done) + '권, 읽는 중 ' + fmt(m.reading) + '권, 읽기 중단 ' + fmt(m.paused || 0) + '권, 완독 페이지 ' + fmt(m.pagesDone) + 'p';
       var stack = '';
       if (total > 0) {
         stack = '<span class="mstack" style="height:calc((100% - 28px) * ' + ratio.toFixed(4) + ')">' +
           (done > 0 ? '<span class="mseg solid" style="height:' + solidPct.toFixed(2) + '%"></span>' : '') +
           (reading > 0 ? '<span class="mseg light" style="height:' + lightPct.toFixed(2) + '%"></span>' : '') +
+          (paused > 0 ? '<span class="mseg paused" style="height:' + pausedPct.toFixed(2) + '%"></span>' : '') +
         '</span>';
       }
       return '<button type="button" class="mbar' + (active ? ' active' : '') + '" data-month="' + esc(m.month) + '" aria-pressed="' + (active ? 'true' : 'false') + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
@@ -364,6 +398,7 @@
         '<b class="md-month">' + esc(monthLabel(sel.month)) + '</b>' +
         '<span class="md-item"><i class="lg-dot solid"></i>완독 <b>' + fmt(sel.done) + '권</b> · ' + fmt(sel.pagesDone) + 'p</span>' +
         '<span class="md-item"><i class="lg-dot light"></i>읽는 중 <b>' + fmt(sel.reading) + '권</b> · ' + fmt(sel.pagesReading) + 'p</span>' +
+        '<span class="md-item"><i class="lg-dot paused"></i>읽기 중단 <b>' + fmt(sel.paused || 0) + '권</b> · ' + fmt(sel.pagesPaused || 0) + 'p</span>' +
         '<span class="md-item md-sum">등록 <b>' + fmt(sel.total) + '권</b> · ' + fmt(sel.pagesTotal) + 'p</span>' +
       '</div>';
     }

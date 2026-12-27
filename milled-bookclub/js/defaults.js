@@ -24,6 +24,36 @@ window.MILLED_DEFAULTS = {
    "notionDonePages": 1900
   },
   {
+   "slug": "gorae",
+   "name": "고래",
+   "color": "#5C6BC0",
+   "mid": "#B6BCE3",
+   "soft": "#EAECF7",
+   "soft2": "#F5F6FB",
+   "avatar": "assets/members/09_gorae.webp",
+   "notionDonePages": 0
+  },
+  {
+   "slug": "nine",
+   "name": "나인",
+   "color": "#D24E9C",
+   "mid": "#EBAFD2",
+   "soft": "#F9E8F2",
+   "soft2": "#FCF4F9",
+   "avatar": "assets/members/05_nine.webp",
+   "notionDonePages": 1596
+  },
+  {
+   "slug": "dani",
+   "name": "단이",
+   "color": "#B8952B",
+   "mid": "#DFCFA0",
+   "soft": "#F6F1E3",
+   "soft2": "#FBF9F2",
+   "avatar": "assets/members/07_dani.webp",
+   "notionDonePages": 3783
+  },
+  {
    "slug": "myong",
    "name": "묭",
    "color": "#8B6CE8",
@@ -54,16 +84,6 @@ window.MILLED_DEFAULTS = {
    "notionDonePages": 2816
   },
   {
-   "slug": "nine",
-   "name": "나인",
-   "color": "#D24E9C",
-   "mid": "#EBAFD2",
-   "soft": "#F9E8F2",
-   "soft2": "#FCF4F9",
-   "avatar": "assets/members/05_nine.webp",
-   "notionDonePages": 1596
-  },
-  {
    "slug": "seoyeon",
    "name": "서연",
    "color": "#4A7FDB",
@@ -74,16 +94,6 @@ window.MILLED_DEFAULTS = {
    "notionDonePages": 4405
   },
   {
-   "slug": "dani",
-   "name": "단이",
-   "color": "#B8952B",
-   "mid": "#DFCFA0",
-   "soft": "#F6F1E3",
-   "soft2": "#FBF9F2",
-   "avatar": "assets/members/07_dani.webp",
-   "notionDonePages": 3783
-  },
-  {
    "slug": "yeonuk",
    "name": "연욱",
    "color": "#2FA4B8",
@@ -92,16 +102,6 @@ window.MILLED_DEFAULTS = {
    "soft2": "#F3FAFB",
    "avatar": "assets/members/08_yeonuk.webp",
    "notionDonePages": 1615
-  },
-  {
-   "slug": "gorae",
-   "name": "고래",
-   "color": "#5C6BC0",
-   "mid": "#B6BCE3",
-   "soft": "#EAECF7",
-   "soft2": "#F5F6FB",
-   "avatar": "assets/members/09_gorae.webp",
-   "notionDonePages": 0
   },
   {
    "slug": "jagyo",

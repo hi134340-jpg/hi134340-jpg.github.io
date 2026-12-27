@@ -13,15 +13,29 @@
   var ST = window.MilledStats;
   var esc = ST.esc, fmt = ST.fmt;
 
+  var CURRENT_MONTH = currentMonth();
+  /* 멤버 표시 순서: 가나다순 (경하 → 고래 → 나인 → 단이 → 묭 → 보늬 → 북북이 → 서연 → 연욱 → 자교) */
+  var MEMBER_ORDER = ['경하', '고래', '나인', '단이', '묭', '보늬', '북북이', '서연', '연욱', '자교'];
+
+  function sortMembers(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var ia = MEMBER_ORDER.indexOf(a.name), ib = MEMBER_ORDER.indexOf(b.name);
+      if (ia < 0) ia = 99;
+      if (ib < 0) ib = 99;
+      if (ia !== ib) return ia - ib;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+  }
+
   var state = {
     club: D.club || {},
-    members: D.members || [],
+    members: sortMembers(D.members || []),
     rules: D.rules || {},
     books: (D.books || []).slice(),
     view: 'all',
     memberSlug: null,
     filters: {
-      all: { status: 'all', month: 'all', q: '' },
+      all: { status: 'all', month: CURRENT_MONTH, q: '' },
       member: { status: 'all', month: 'all', q: '' }
     },
     statsOpts: { memberMetric: 'pages', monthMetric: 'books', selectedMonth: null },
@@ -68,6 +82,41 @@
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
   }
 
+  /* 완독 / 읽는 중 / 읽기 중단 — 완독이 아니고 '이달의'가 지나버린 달(< 이번 달)이면 읽기 중단 */
+  function statusFrom(done, month) {
+    if (done) return 'done';
+    var mo = month ? String(month) : '';
+    return (mo && mo >= CURRENT_MONTH) ? 'reading' : 'paused';
+  }
+
+  function bookStatus(b) {
+    return statusFrom(b && b.done, b && b.month);
+  }
+
+  function statusBadgeText(status) {
+    if (status === 'done') return '✓ 완독';
+    if (status === 'paused') return '⏸️ 읽기 중단';
+    return '읽는 중';
+  }
+
+  function statusChipHtml(status) {
+    if (status === 'done') return '<span class="dchip done">✅ 완독</span>';
+    if (status === 'paused') return '<span class="dchip paused">⏸️ 읽기 중단</span>';
+    return '<span class="dchip reading">📖 읽는 중</span>';
+  }
+
+  function statusLabel(status) {
+    if (status === 'done') return '완독';
+    if (status === 'paused') return '읽기 중단';
+    return '읽는 중';
+  }
+
+  function statusIcon(status) {
+    if (status === 'done') return '✅';
+    if (status === 'paused') return '⏸️';
+    return '📖';
+  }
+
   function sortBooks(list) {
     return list.slice().sort(function (a, b) {
       var ma = a.month || '', mb = b.month || '';
@@ -85,8 +134,7 @@
   function filterBooks(list, f) {
     var q = (f.q || '').toLowerCase();
     return list.filter(function (b) {
-      if (f.status === 'done' && !b.done) return false;
-      if (f.status === 'reading' && b.done) return false;
+      if (f.status !== 'all' && bookStatus(b) !== f.status) return false;
       if (f.month !== 'all' && b.month !== f.month) return false;
       if (q) {
         var hay = ((b.title || '') + ' ' + (b.author || '') + ' ' + (b.publisher || '') + ' ' + (b.category || '')).toLowerCase();
@@ -96,8 +144,31 @@
     });
   }
 
+  /* 전체 책장 기본값은 '이번 달' — 필터가 기본값에서 벗어났을 때만 초기화 버튼 표시 */
+  function isFilterActive(which, f) {
+    if (which === 'all') return f.status !== 'all' || f.month !== CURRENT_MONTH || !!f.q;
+    return f.status !== 'all' || f.month !== 'all' || !!f.q;
+  }
+
+  function countText(which, matched, scopeLen, f) {
+    var onlyMonth = f.status === 'all' && !f.q;
+    if (which === 'all') {
+      if (f.month === 'all' && onlyMonth) return '전체 ' + fmt(scopeLen) + '권 · ' + fmt(state.members.length) + '명의 책장';
+      if (f.month === CURRENT_MONTH && onlyMonth) return '📅 이번 달 ' + fmt(matched) + '권 / 전체 ' + fmt(scopeLen) + '권';
+      return '조건에 맞는 ' + fmt(matched) + '권 / 전체 ' + fmt(scopeLen) + '권';
+    }
+    if (f.month === 'all' && onlyMonth) return '이 책장에 ' + fmt(scopeLen) + '권';
+    return '조건에 맞는 ' + fmt(matched) + '권 / 전체 ' + fmt(scopeLen) + '권';
+  }
+
+  function currentMonthCount() {
+    var n = 0;
+    state.books.forEach(function (b) { if (b.month === CURRENT_MONTH) n++; });
+    return n;
+  }
+
   function getStats() {
-    if (!state.statsCache) state.statsCache = ST.compute(state.books, state.members);
+    if (!state.statsCache) state.statsCache = ST.compute(state.books, state.members, CURRENT_MONTH);
     return state.statsCache;
   }
 
@@ -128,8 +199,9 @@
         '<span class="cd-title">' + esc(book.title || '제목 없음') + '</span>' +
         '<span class="cd-author">' + esc(book.author || '') + '</span>' +
       '</span>';
+    var status = bookStatus(book);
     var badge = extraClass === 'big' ? '' :
-      '<span class="status-badge ' + (book.done ? 'done' : 'reading') + '">' + (book.done ? '✓ 완독' : '읽는 중') + '</span>';
+      '<span class="status-badge ' + status + '">' + statusBadgeText(status) + '</span>';
     return '<span class="' + cls + '">' + img + def + badge + '</span>';
   }
 
@@ -254,13 +326,17 @@
       '</div>';
   }
 
-  function monthOptionsHtml(scopeBooks, selected) {
+  function monthOptionsHtml(scopeBooks, selected, includeCurrent) {
     var counts = {};
     scopeBooks.forEach(function (b) { if (b.month) counts[b.month] = (counts[b.month] || 0) + 1; });
-    var months = Object.keys(counts).sort().reverse();
+    var months = Object.keys(counts);
+    /* 전체 책장: 책이 아직 없는 새 달이어도 '이번 달' 필터를 유지할 수 있게 월 목록에 넣어 둡니다. */
+    if (includeCurrent && months.indexOf(CURRENT_MONTH) < 0) months.push(CURRENT_MONTH);
+    if (selected && selected !== 'all' && months.indexOf(selected) < 0) months.push(selected);
+    months.sort().reverse();
     var html = '<option value="all">🗓 전체 기간 (' + scopeBooks.length + '권)</option>';
     months.forEach(function (mo) {
-      html += '<option value="' + mo + '">' + esc(ST.monthLabel(mo)) + ' (' + counts[mo] + '권)</option>';
+      html += '<option value="' + mo + '">' + esc(ST.monthLabel(mo)) + ' (' + (counts[mo] || 0) + '권)</option>';
     });
     return { html: html, months: months };
   }
@@ -276,7 +352,7 @@
             '<span class="ava-wrap shelf-ava-wrap"><img class="shelf-ava" src="' + esc(m.avatar) + '" width="48" height="48" alt="" loading="lazy"><span class="ava-fallback" aria-hidden="true">' + esc(m.name.charAt(0)) + '</span></span>' +
             '<span class="shelf-idtxt">' +
               '<span class="shelf-name">' + esc(m.name) + '</span>' +
-              '<span class="shelf-meta">완독 <b>' + fmt(ms.done) + '</b>권 · <b>' + fmt(ms.donePages) + '</b>p · 읽는 중 ' + fmt(ms.reading) + '권</span>' +
+              '<span class="shelf-meta">완독 <b>' + fmt(ms.done) + '</b>권 · <b>' + fmt(ms.donePages) + '</b>p · 읽는 중 ' + fmt(ms.reading) + '권' + (ms.paused ? ' · ⏸️ 읽기 중단 ' + fmt(ms.paused) + '권' : '') + '</span>' +
             '</span>' +
           '</button>' +
           '<div class="shelf-progress" title="완독률 ' + rate + '%">' +
@@ -305,16 +381,24 @@
       totalMatched += list.length;
       html += shelfSectionHtml(m, list, msByName[m.name]);
     });
-    if (!html) {
+
+    /* 새 달처럼 이번 달에 등록된 책이 아직 없을 때: 이번 달 필터는 유지하고 전체 보기로 바로 갈 수 있는 안내 */
+    var notice = '';
+    if (f.month === CURRENT_MONTH && currentMonthCount() === 0) {
+      notice =
+        '<div class="month-notice card" role="status">' +
+          '<span class="month-notice-ico" aria-hidden="true">🌱</span>' +
+          '<p><b>' + esc(ST.monthLabel(CURRENT_MONTH)) + '</b>에 등록된 책이 아직 없어요.<br><span>이번 달 첫 책이 올라오면 여기에 바로 꽂혀요.</span></p>' +
+          '<button type="button" class="btn small primary" data-action="show-all-months">🗓 전체 보기 →</button>' +
+        '</div>';
+      if (!html) html = '';
+    } else if (!html) {
       html = emptyStateHtml('조건에 맞는 책이 없어요. 필터를 바꿔 보세요.');
     }
-    $('allSections').innerHTML = html;
+    $('allSections').innerHTML = notice + html;
 
-    var active = f.status !== 'all' || f.month !== 'all' || f.q;
-    $('fCount').textContent = active
-      ? '조건에 맞는 ' + fmt(totalMatched) + '권 / 전체 ' + fmt(state.books.length) + '권'
-      : '전체 ' + fmt(state.books.length) + '권 · 10명의 책장';
-    $('fReset').hidden = !active;
+    $('fCount').textContent = countText('all', totalMatched, state.books.length, f);
+    $('fReset').hidden = !isFilterActive('all', f);
   }
 
   function syncFilterUi(which) {
@@ -326,18 +410,27 @@
       var m = memberBySlug[state.memberSlug];
       scope = state.books.filter(function (b) { return m && b.member === m.name; });
     }
-    var mo = monthOptionsHtml(scope, f.month);
-    if (f.month !== 'all' && mo.months.indexOf(f.month) < 0) f.month = 'all';
+    var mo = monthOptionsHtml(scope, f.month, which === 'all');
+    if (which === 'member' && f.month !== 'all' && mo.months.indexOf(f.month) < 0) f.month = 'all';
     toolbar.querySelectorAll('[data-fstatus]').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-fstatus') === f.status);
     });
     var sel = $(which === 'all' ? 'fMonth' : 'mMonth');
     sel.innerHTML = mo.html;
     sel.value = f.month;
+    if (which === 'all') {
+      toolbar.querySelectorAll('[data-fmonth]').forEach(function (btn) {
+        var mode = btn.getAttribute('data-fmonth');
+        var on = (mode === 'current' && f.month === CURRENT_MONTH) || (mode === 'all' && f.month === 'all');
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (mode === 'current') btn.textContent = '📅 이번 달 (' + ST.monthLabel(CURRENT_MONTH) + ')';
+      });
+    }
     var input = $(which === 'all' ? 'fSearch' : 'mSearch');
     if (document.activeElement !== input) input.value = f.q;
-    $('fReset').hidden = !(f.status !== 'all' || f.month !== 'all' || f.q);
-    $('mReset').hidden = !(state.filters.member.status !== 'all' || state.filters.member.month !== 'all' || state.filters.member.q);
+    $('fReset').hidden = !isFilterActive('all', state.filters.all);
+    $('mReset').hidden = !isFilterActive('member', state.filters.member);
   }
 
   function updateListCount(which) {
@@ -349,19 +442,16 @@
       scope = state.books.filter(function (b) { return m && b.member === m.name; });
     }
     var matched = filterBooks(scope, f).length;
-    var active = f.status !== 'all' || f.month !== 'all' || f.q;
     var countEl = $(which === 'all' ? 'fCount' : 'mCount');
-    if (which === 'all') {
-      countEl.textContent = active
-        ? '조건에 맞는 ' + fmt(matched) + '권 / 전체 ' + fmt(scope.length) + '권'
-        : '전체 ' + fmt(scope.length) + '권 · 10명의 책장';
-    } else {
-      countEl.textContent = active
-        ? '조건에 맞는 ' + fmt(matched) + '권 / 전체 ' + fmt(scope.length) + '권'
-        : '이 책장에 ' + fmt(scope.length) + '권';
-    }
-    $(which === 'all' ? 'fReset' : 'mReset').hidden = !active;
+    countEl.textContent = countText(which, matched, scope.length, f);
+    $(which === 'all' ? 'fReset' : 'mReset').hidden = !isFilterActive(which, f);
     return matched;
+  }
+
+  function setAllMonth(month) {
+    state.filters.all.month = month;
+    syncFilterUi('all');
+    renderAllSections();
   }
 
   function renderAllView() {
@@ -388,7 +478,10 @@
     }
     var sub;
     if (ms.total === 0) sub = '아직 책장이 비어 있어요. 첫 책을 기다리는 중 🌱';
-    else if (ms.done === 0) sub = '아직 완독한 책은 없지만 <b>' + fmt(ms.reading) + '권</b>을 읽고 있어요. 이번 달 화이팅! 🌱';
+    else if (ms.done === 0) {
+      if (ms.reading > 0) sub = '아직 완독한 책은 없지만 <b>' + fmt(ms.reading) + '권</b>을 읽고 있어요. 이번 달 화이팅! 🌱' + (ms.paused ? ' (읽기 중단 <b>' + fmt(ms.paused) + '권</b>)' : '');
+      else sub = '아직 완독한 책은 없어요. 읽기 중단한 책 <b>' + fmt(ms.paused) + '권</b>이 기다리는 중 🌱';
+    }
     else if (ms.topCategory) sub = '가장 많이 읽은 장르는 <b>' + esc(ms.topCategory.name) + '</b> (' + fmt(ms.topCategory.count) + '권)';
     else sub = '';
 
@@ -404,6 +497,7 @@
               '<span class="badge-pill primary">✅ 완독 <b>' + fmt(ms.done) + '</b>권</span>' +
               '<span class="badge-pill page">📄 총 완독 페이지 <b>' + fmt(ms.donePages) + '</b>p</span>' +
               '<span class="badge-pill">📖 읽는 중 <b>' + fmt(ms.reading) + '</b>권</span>' +
+              '<span class="badge-pill paused">⏸️ 읽기 중단 <b>' + fmt(ms.paused) + '</b>권</span>' +
               '<span class="badge-pill">📚 등록 <b>' + fmt(ms.total) + '</b>권</span>' +
               rankChip +
             '</div>' +
@@ -501,7 +595,7 @@
         (lm ? esc(ST.monthLabel(lm.month)) + '에 <b>' + fmt(lm.total) + '권</b> 등록' : '10명의 책장에 쌓인 책')) +
       statCardHtml('✅', { color: '#3D8A72', soft: '#E2F1EB' }, '완독 권수 · 완독률',
         fmt(t.done) + '<em>권</em><span class="stat-pct">' + t.doneRate + '%</span>',
-        '읽는 중 <b>' + fmt(t.reading) + '권</b> · 완독률 ' + t.doneRate + '%') +
+        '읽는 중 <b>' + fmt(t.reading) + '권</b> · 읽기 중단 <b>' + fmt(t.paused) + '권</b> · 완독률 ' + t.doneRate + '%') +
       statCardHtml('📄', { color: '#C7872D', soft: '#F9EEDB' }, '누적 완독 페이지',
         fmt(t.donePages) + '<em>p</em>',
         '노션 「페이지 합계」 기준' + (t.excludedCount ? ' · 미연결 ' + t.excludedCount + '권 제외' : '')) +
@@ -522,13 +616,14 @@
         '<header class="panel-head">' +
           '<div class="panel-title">' +
             '<h2>👥 멤버별 독서량 비교</h2>' +
-            '<p class="panel-sub">' + (memberMetric === 'pages' ? pageNote : '완독 체크된 책 수 기준 · 막대의 빗금 부분은 읽는 중인 책이에요.') + '</p>' +
+            '<p class="panel-sub">' + (memberMetric === 'pages' ? pageNote : '완독 체크된 책 수 기준 · 노란 빗금은 읽는 중, 회색 빗금은 읽기 중단인 책이에요.') + '</p>' +
           '</div>' +
           memberSeg +
         '</header>' +
         '<div class="chart-legend">' +
           '<span class="lg"><i class="lg-sq solid"></i>완독</span>' +
           '<span class="lg"><i class="lg-sq light"></i>읽는 중</span>' +
+          '<span class="lg"><i class="lg-sq paused"></i>읽기 중단</span>' +
         '</div>' +
         ST.renderMemberBars(st, memberMetric) +
       '</section>';
@@ -546,13 +641,14 @@
         '<header class="panel-head">' +
           '<div class="panel-title">' +
             '<h2>🗓 월별 독서 추이</h2>' +
-            '<p class="panel-sub">노션 <b>「이달의」</b> 기준 · 막대를 누르면 그 달의 자세한 숫자가 보여요</p>' +
+            '<p class="panel-sub">노션 <b>「이달의」</b> 기준 · 막대를 누르면 그 달의 자세한 숫자가 보여요 · 지난 달은 완독하지 않은 책이 ‘읽기 중단’으로 들어가요</p>' +
           '</div>' +
           monthSeg +
         '</header>' +
         '<div class="chart-legend">' +
           '<span class="lg"><i class="lg-sq solid"></i>완독</span>' +
           '<span class="lg"><i class="lg-sq light"></i>읽는 중</span>' +
+          '<span class="lg"><i class="lg-sq paused"></i>읽기 중단</span>' +
         '</div>' +
         ST.renderMonthChart(st.months, { metric: monthMetric, selected: selMonth }) +
       '</section>';
@@ -592,7 +688,8 @@
           (st.insights.topByPages && st.insights.topByPages.donePages > 0 ? '<li><span class="in-ico">📄</span><div><small>완독 페이지 1위</small><b>' + esc(st.insights.topByPages.name) + '</b> · ' + fmt(st.insights.topByPages.donePages) + 'p</div></li>' : '') +
           (thickest ? '<li><span class="in-ico">📖</span><div><small>가장 두툼한 책</small><b>「' + esc(thickest.title) + '」</b> · ' + fmt(thickest.pages) + 'p</div></li>' : '') +
           (st.insights.topCategory ? '<li><span class="in-ico">🏷</span><div><small>가장 많이 읽은 장르</small><b>' + esc(st.insights.topCategory.name) + '</b> · ' + fmt(st.insights.topCategory.count) + '권 (' + st.insights.topCategory.pct + '%)</div></li>' : '') +
-          '<li><span class="in-ico">🌙</span><div><small>지금 읽고 있는 책</small><b>' + fmt(t.reading) + '권</b> · ' + fmt(t.inProgressPages) + 'p 남음</div></li>' +
+          '<li><span class="in-ico">🌙</span><div><small>지금 읽고 있는 책 (이번 달 · 앞으로)</small><b>' + fmt(t.reading) + '권</b> · ' + fmt(t.inProgressPages) + 'p 남음</div></li>' +
+          (t.paused > 0 ? '<li><span class="in-ico">⏸️</span><div><small>지난 달까지 읽기 중단한 책</small><b>' + fmt(t.paused) + '권</b> · ' + fmt(t.pausedPages) + 'p</div></li>' : '') +
         '</ul>' +
         (authorRows ? '<div class="authors-box"><h3>✍️ 많이 읽은 작가 TOP 5</h3><ul class="author-list">' + authorRows + '</ul></div>' : '') +
       '</section>';
@@ -718,7 +815,7 @@
       } else {
         adminHtml =
           '<div class="detail-admin">' +
-            '<button class="btn primary" type="button" data-action="toggle-done">' + (b.done ? '↩ 읽는 중으로 되돌리기' : '✅ 완독으로 체크') + '</button>' +
+            '<button class="btn primary" type="button" data-action="toggle-done">' + (b.done ? (statusFrom(false, b.month) === 'paused' ? '↩ 읽기 중단으로 되돌리기' : '↩ 읽는 중으로 되돌리기') : '✅ 완독으로 체크') + '</button>' +
             '<button class="btn" type="button" data-action="edit-book">✏️ 수정</button>' +
             '<button class="btn danger-ghost" type="button" data-action="delete-book">🗑 삭제</button>' +
             (b.notionUrl ? '<a class="btn link-btn" href="' + esc(b.notionUrl) + '" target="_blank" rel="noopener noreferrer">노션 원본 ↗</a>' : '') +
@@ -736,7 +833,7 @@
           '<h2 id="bookModalTitle" class="detail-title">' + esc(b.title || '제목 없음') + '</h2>' +
           '<p class="detail-author">' + esc(b.author || '지은이 미상') + '</p>' +
           '<div class="detail-chips">' +
-            (b.done ? '<span class="dchip done">✅ 완독</span>' : '<span class="dchip reading">📖 읽는 중</span>') +
+            statusChipHtml(bookStatus(b)) +
             '<span class="dchip">🗓 ' + esc(ST.monthLabel(b.month)) + '</span>' +
             '<span class="dchip">📄 ' + fmt(b.pages) + 'p</span>' +
             (b.category ? '<span class="dchip">🏷 ' + esc(b.category) + '</span>' : '') +
@@ -750,8 +847,9 @@
         '<div><dt>페이지 수</dt><dd>' + fmt(b.pages) + '쪽</dd></div>' +
         '<div><dt>분야</dt><dd>' + esc(b.category || '-') + '</dd></div>' +
         '<div><dt>출판사</dt><dd>' + esc(b.publisher || '-') + '</dd></div>' +
-        '<div><dt>완독 여부</dt><dd>' + (b.done ? '완독 ✅' : '읽는 중 📖') + '</dd></div>' +
+        '<div><dt>완독 여부</dt><dd>' + statusLabel(bookStatus(b)) + ' ' + statusIcon(bookStatus(b)) + '</dd></div>' +
       '</dl>' +
+      (bookStatus(b) === 'paused' ? '<p class="detail-note">⏸️ 「이달의」 달이 지나도록 완독하지 못한 책이라 ‘읽기 중단’으로 보여요.</p>' : '') +
       (b.excluded ? '<p class="detail-note">📌 노션 ‘페이지 합계’ 관계가 비어 있어 완독 페이지 합계에서는 빠진 책이에요.</p>' : '') +
       adminHtml;
   }
@@ -808,6 +906,7 @@
       author: v.author.trim(),
       cover: state.formCover || '',
       done: v.done,
+      month: v.month,
       member: v.member
     };
     box.innerHTML = coverHtml(fake, 'preview-cover');
@@ -869,6 +968,7 @@
           '</div>' +
         '</div>' +
         '<label class="check-row"><input type="checkbox" name="done"' + (f.done ? ' checked' : '') + '><span class="check-box" aria-hidden="true">✓</span><span>이미 완독한 책이에요</span></label>' +
+        '<p class="hint">완독 체크하지 않은 책은 「이달의」가 지난 달이 되면 자동으로 ‘읽기 중단’으로 분류돼요.</p>' +
         '<p class="form-error" id="formError" role="alert" hidden></p>' +
         '<div class="form-actions">' +
           '<button type="button" class="btn" data-action="close">취소</button>' +
@@ -984,7 +1084,7 @@
 
   /* ────────────── 액션 처리 ────────────── */
   function resetFilter(which) {
-    state.filters[which] = { status: 'all', month: 'all', q: '' };
+    state.filters[which] = { status: 'all', month: which === 'all' ? CURRENT_MONTH : 'all', q: '' };
     var input = $(which === 'all' ? 'fSearch' : 'mSearch');
     if (input) input.value = '';
     syncFilterUi(which);
@@ -1005,8 +1105,10 @@
       var b = getBook(state.openBookId);
       if (!b) return;
       el.disabled = true;
+      var wasDone = !!b.done;
+      var afterStatus = statusFrom(!wasDone, b.month);
       store.toggleDone(b.id).then(function () {
-        toast(b.done ? '읽는 중으로 되돌렸어요 📖' : '완독! 축하해요 🎉');
+        toast(wasDone ? statusLabel(afterStatus) + '으로 되돌렸어요 ' + statusIcon(afterStatus) : '완독! 축하해요 🎉');
       }).catch(function (err) { el.disabled = false; toast(friendlyError(err)); });
       return;
     }
@@ -1034,6 +1136,10 @@
       resetFilter(state.view === 'member' ? 'member' : 'all');
       return;
     }
+    if (action === 'show-all-months') {
+      setAllMonth('all');
+      return;
+    }
   }
 
   /* ────────────── 이벤트 ────────────── */
@@ -1050,6 +1156,11 @@
       syncFilterUi(which);
       if (which === 'all') renderAllSections(); else renderMemberShelf();
       updateListCount(which);
+      return;
+    }
+
+    if ((el = t.closest('[data-fmonth]'))) {
+      setAllMonth(el.getAttribute('data-fmonth') === 'all' ? 'all' : CURRENT_MONTH);
       return;
     }
 
@@ -1123,9 +1234,13 @@
     if (!t) return;
     if (t.id === 'fMonth' || t.id === 'mMonth') {
       var which = t.id === 'fMonth' ? 'all' : 'member';
-      state.filters[which].month = t.value;
-      if (which === 'all') renderAllSections(); else renderMemberShelf();
-      updateListCount(which);
+      if (which === 'all') {
+        setAllMonth(t.value);
+      } else {
+        state.filters.member.month = t.value;
+        renderMemberShelf();
+        updateListCount('member');
+      }
       return;
     }
     if (t.id === 'coverFile') {
