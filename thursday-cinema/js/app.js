@@ -226,8 +226,9 @@
 
   /* ───────────── 2. 상영 예정작 ───────────── */
   function renderWishlist() {
-    var done = state.wishes.filter(function (w) { return w.done; });
-    var todo = state.wishes.filter(function (w) { return !w.done; });
+    var sorted = state.wishes.slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    var done = sorted.filter(function (w) { return w.done; });
+    var todo = sorted.filter(function (w) { return !w.done; });
     var total = state.wishes.length;
     $('wishDone').textContent = String(done.length);
     $('wishTodo').textContent = String(todo.length);
