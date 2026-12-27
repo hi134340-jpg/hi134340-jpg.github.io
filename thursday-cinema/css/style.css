@@ -594,6 +594,7 @@ img { max-width: 100%; }
 .modal-backdrop { position: absolute; inset: 0; background: rgba(6, 5, 10, .78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .modal {
   position: relative; z-index: 1; width: 100%; max-width: 880px; max-height: calc(100vh - 36px); overflow: auto;
+  max-height: calc(100dvh - 36px); overscroll-behavior: contain;
   border-radius: 20px; border: 1px solid var(--line-strong);
   background: linear-gradient(180deg, #1E1626 0%, #140F1C 60%, #0F0C15 100%);
   box-shadow: 0 40px 90px -30px #000, inset 0 0 0 1px rgba(255, 255, 255, .04), 0 0 0 6px rgba(10, 8, 14, .6);
@@ -607,8 +608,19 @@ img { max-width: 100%; }
 .modal-x:hover { color: var(--gold-soft); border-color: var(--gold); }
 
 /* ───────────── 티켓 스텁 모달 ───────────── */
-.ticket-modal { max-width: 900px; padding: 0; overflow: hidden; }
-.ticket { display: flex; flex-direction: column; }
+/* 모달 테두리·닫기 버튼은 제자리에 두고, 티켓 본문(.ticket)이 모달 높이 안에서 스크롤된다 — 긴 감상평도 끝까지 읽힌다 */
+.ticket-modal { max-width: 900px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ticket {
+  display: flex; flex-direction: column;
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; scrollbar-color: rgba(230, 184, 92, .45) transparent;
+}
+.ticket::-webkit-scrollbar { width: 8px; }
+.ticket::-webkit-scrollbar-track { background: transparent; }
+.ticket::-webkit-scrollbar-thumb { background: rgba(230, 184, 92, .38); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+.ticket::-webkit-scrollbar-thumb:hover { background: rgba(230, 184, 92, .6); border: 2px solid transparent; background-clip: content-box; }
 
 .ticket-stub {
   display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 22px;
@@ -660,7 +672,7 @@ img { max-width: 100%; }
 .review.gogo .review-who .dot { background: var(--rose); box-shadow: 0 0 10px rgba(229, 140, 156, .8); }
 .review-score { font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--cream); }
 .review-score small { font-family: var(--sans); font-weight: 400; font-size: 11px; color: var(--muted); margin-left: 2px; }
-.review-text { margin: 0; font-size: 14px; line-height: 1.85; color: #EADCC4; white-space: pre-line; overflow-wrap: anywhere; font-family: var(--sans); }
+.review-text { margin: 0; font-size: 14px; line-height: 1.85; color: #EADCC4; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--sans); }
 .review-text.none { color: var(--muted-2); }
 
 .ticket-foot {
@@ -766,6 +778,7 @@ img { max-width: 100%; }
   .editor, .wish-modal { padding: 18px 14px 16px; }
   .field-row { grid-template-columns: 1fr; }
   .modal-wrap { padding: 10px 8px; }
+  .modal { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
   .director-row .d-name { min-width: 74px; font-size: 13px; }
 }
 
