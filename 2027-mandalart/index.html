@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#2f9ae0">
+<meta name="description" content="2027 만다라트 — 좋아하는 일로 먹고살기. 8개 영역 × 8개 실천 항목, 폰과 PC에서 실시간 동기화.">
+<title>2027 만다라트</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="board">
+
+<div class="desk" aria-hidden="true">
+  <svg class="desk-clouds" viewBox="0 0 400 260" preserveAspectRatio="none">
+    <g fill="#ffffff" opacity=".85">
+      <ellipse cx="70" cy="60" rx="58" ry="20"/>
+      <ellipse cx="110" cy="48" rx="34" ry="16"/>
+      <ellipse cx="300" cy="96" rx="66" ry="18"/>
+      <ellipse cx="258" cy="86" rx="30" ry="13"/>
+      <ellipse cx="196" cy="30" rx="42" ry="13"/>
+    </g>
+    <g fill="#ffffff" opacity=".5">
+      <ellipse cx="40" cy="140" rx="46" ry="12"/>
+      <ellipse cx="350" cy="170" rx="52" ry="13"/>
+    </g>
+  </svg>
+  <svg class="desk-globe" viewBox="0 0 200 200">
+    <g fill="none" stroke="#e8ffff" stroke-width="1.1" opacity=".85">
+      <circle cx="100" cy="100" r="88"/>
+      <ellipse cx="100" cy="100" rx="88" ry="30"/>
+      <ellipse cx="100" cy="100" rx="88" ry="62"/>
+      <ellipse cx="100" cy="100" rx="34" ry="88"/>
+      <ellipse cx="100" cy="100" rx="66" ry="88"/>
+      <path d="M100 12v176"/>
+    </g>
+  </svg>
+  <svg class="desk-splash" viewBox="0 0 160 130">
+    <g fill="none" stroke="#ffffff" stroke-opacity=".85" stroke-width="2.4" stroke-linecap="round">
+      <path d="M6 108C28 78 44 102 62 80 76 64 98 70 108 96"/>
+      <path d="M14 118C38 94 52 112 72 94" stroke-width="1.6" stroke-opacity=".6"/>
+    </g>
+    <g fill="#ffffff" opacity=".8">
+      <circle cx="74" cy="62" r="4.4"/><circle cx="90" cy="48" r="2.8"/>
+      <circle cx="56" cy="52" r="2.2"/><circle cx="102" cy="74" r="3.2"/>
+    </g>
+  </svg>
+  <div class="desk-bub">
+    <i style="left:8%;  width:22px;height:22px; animation-duration:16s; animation-delay:-2s;"></i>
+    <i style="left:26%; width:12px;height:12px; animation-duration:21s; animation-delay:-9s;"></i>
+    <i style="left:63%; width:17px;height:17px; animation-duration:18s; animation-delay:-5s;"></i>
+    <i style="left:82%; width:26px;height:26px; animation-duration:24s; animation-delay:-13s;"></i>
+    <i style="left:92%; width:10px;height:10px; animation-duration:14s; animation-delay:-7s;"></i>
+  </div>
+  <svg class="desk-hill" viewBox="0 0 400 160" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="dh1" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#c2f26a"/><stop offset="46%" stop-color="#84cc16"/><stop offset="100%" stop-color="#3f820f"/>
+      </linearGradient>
+    </defs>
+    <path d="M0 62C60 34 130 52 200 58 270 64 330 34 400 58v102H0z" fill="url(#dh1)"/>
+    <path d="M0 62C60 34 130 52 200 58 270 64 330 34 400 58" fill="none" stroke="#f2ffc8" stroke-width="2" opacity=".55"/>
+  </svg>
+</div>
+
+<div class="win">
+  <div class="win-in">
+
+    <!-- 타이틀바 -->
+    <div class="titlebar">
+      <svg class="tico" viewBox="0 0 24 16" aria-hidden="true">
+        <path d="M2.6 8C5.6 4 12 3 15.4 6.2L20.8 2l-1.4 6 1.4 6-5.4-4.2C12 13 5.6 12 2.6 8z" fill="#ffd24a" stroke="#c46a00" stroke-width="1"/>
+        <circle cx="7.2" cy="6.6" r="1.4" fill="#fff8e0" stroke="#c46a00" stroke-width=".7"/>
+      </svg>
+      <span class="ttl-bar">2027_mandalart.exe</span>
+      <span class="wbtns" aria-hidden="true">
+        <span class="wbtn">_</span><span class="wbtn">□</span><span class="wbtn x">✕</span>
+      </span>
+    </div>
+
+    <!-- 메뉴바 -->
+    <div class="menubar">
+      <b>파일</b><b>편집</b><b>보기</b><b>즐겨찾기</b><b>도움말</b>
+      <span class="msp"><i class="ledot" id="syncDot"></i><span id="syncState">자동 저장 켜짐</span></span>
+    </div>
+
+    <!-- 툴바 -->
+    <div class="toolbar">
+      <button id="backBtn" class="navbtn dim" type="button" disabled aria-label="8개 영역으로 돌아가기">←</button>
+      <span class="navbtn dim" aria-hidden="true">→</span>
+      <div class="addr"><span aria-hidden="true">🐠</span><span id="addrPath">/2027-mandalart</span></div>
+      <button id="toggleBtn" class="glossbtn" type="button" aria-label="9×9 전체 그리드 보기">9×9 전체</button>
+    </div>
+
+    <div class="winbody">
+
+      <!-- 수족관 배너 -->
+      <div class="tank" aria-hidden="true">
+        <img class="tank-img" src="banner.jpg" alt="" width="1344" height="756" decoding="async">
+        <div class="t-bub">
+          <i style="left:12%; width:9px;height:9px;  animation-duration:7s;  animation-delay:-1s;"></i>
+          <i style="left:22%; width:5px;height:5px;  animation-duration:9s;  animation-delay:-4s;"></i>
+          <i style="left:38%; width:12px;height:12px;animation-duration:8s;  animation-delay:-3s;"></i>
+          <i style="left:55%; width:6px;height:6px;  animation-duration:6.5s;animation-delay:-2s;"></i>
+          <i style="left:71%; width:10px;height:10px;animation-duration:10s; animation-delay:-6s;"></i>
+          <i style="left:86%; width:7px;height:7px;  animation-duration:7.5s;animation-delay:-5s;"></i>
+        </div>
+
+        <div class="tank-cap">
+          <small>2007 → 2027</small>
+          <b>올해의 만다라트</b>
+        </div>
+      </div>
+
+      <!-- 달성률 -->
+      <section class="panel gauge">
+        <div class="g-top">
+          <span>올해 달성률 <b id="gaugeBadge">73칸</b></span>
+          <strong id="rate">0%</strong>
+        </div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="g-foot">
+          <span id="counts">완료 0 / 73칸</span>
+          <span>칸을 눌러 고치고, 물방울로 달성</span>
+        </div>
+      </section>
+
+      <main>
+        <div id="stage">
+          <section id="boardPane" aria-label="8개 영역 보드">
+            <div class="grid3" id="boardGrid"></div>
+          </section>
+
+          <section id="detailPane" aria-label="영역 상세">
+            <h2 id="detailTitle"></h2>
+            <div class="grid3" id="detailGrid"></div>
+          </section>
+        </div>
+
+        <section id="full" aria-label="9×9 전체 보기">
+          <p class="fullnote">마음에 걸리는 칸을 누르면 그 영역이 열려요 · 물고기가 헤엄치는 동안에도 자동 저장</p>
+          <div class="grid9" id="fullGrid"></div>
+        </section>
+      </main>
+
+      <p class="foot">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+        2027 · 내가 쓰는 만다라트 · 적은 대로 저장돼요
+      </p>
+    </div>
+
+    <!-- 상태바 -->
+    <div class="statusbar">
+      <span>🐠 2027 만다라트</span>
+      <span class="grow">8개 영역 · 73칸</span>
+      <span id="sbSync" title="저장 방식">이 기기 저장</span>
+      <span id="sbDone">완료 0 / 73</span>
+    </div>
+  </div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script src="js/defaults.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

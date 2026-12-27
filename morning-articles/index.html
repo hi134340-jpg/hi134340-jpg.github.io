@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<meta name="description" content="매일 아침 골라 오는 경제·출판 기사 2편 — 고른 이유와 어려운 개념 풀이까지.">
+<title>아침 경제·출판 기사</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- 아이콘 심볼 -->
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+  <symbol id="glyph-link" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10.2 13.8a4.2 4.2 0 0 0 5.9 0l3-3a4.2 4.2 0 0 0-5.9-5.9l-1.4 1.4"/>
+      <path d="M13.8 10.2a4.2 4.2 0 0 0-5.9 0l-3 3a4.2 4.2 0 0 0 5.9 5.9l1.4-1.4"/>
+    </g>
+  </symbol>
+  <symbol id="glyph-circle" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
+  <symbol id="glyph-check-circle" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9" fill="currentColor"/>
+    <path d="m7.8 12.3 2.8 2.8 5.6-6" fill="none" stroke="var(--key)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<main>
+  <header class="top">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="7" width="19" height="22" rx="3"/>
+        <path d="M24 12h4a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H8.5"/>
+        <path d="M9.5 13h10M9.5 18h10M9.5 23h6"/>
+      </svg>
+    </span>
+    <div class="titles">
+      <h1>아침 경제·출판 기사</h1>
+      <p class="counts">
+        <span>오늘 읽음 <b id="todayCount">0</b>편</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span>전체 <b id="totalCount">0</b>편</span>
+      </p>
+    </div>
+  </header>
+
+  <nav class="filters" aria-label="기사 필터">
+    <button type="button" class="chip key" data-filter="all" aria-pressed="true">전체</button>
+    <button type="button" class="chip" data-filter="경제" aria-pressed="false">경제</button>
+    <button type="button" class="chip" data-filter="출판" aria-pressed="false">출판</button>
+    <button type="button" class="chip" data-filter="unread" aria-pressed="false">안 읽음</button>
+  </nav>
+
+  <p id="loading" class="empty">기사를 불러오는 중…</p>
+  <div id="list" class="list"></div>
+  <p id="empty" class="empty" hidden>표시할 기사가 없어요.</p>
+  <footer id="foot" class="foot" hidden></footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
