@@ -188,6 +188,8 @@
       img.src = cover;
       img.addEventListener('error', function onErr() {
         img.removeEventListener('error', onErr);
+        /* 그사이 미리보기가 새로 그려져 바뀐 이미지면 옛 오류는 무시 */
+        if (img.parentNode !== container) return;
         container.textContent = '';
         container.appendChild(buildGeneratedCover(book));
         if (opts.onError) opts.onError();
