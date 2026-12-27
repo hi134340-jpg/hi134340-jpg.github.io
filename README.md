@@ -6,14 +6,16 @@
 - 아침 경제·출판 기사: <https://hi134340-jpg.github.io/morning-articles/>
 - 2027 만다라트: <https://hi134340-jpg.github.io/2027-mandalart/>
 - 독서모임 책장: <https://hi134340-jpg.github.io/bookshelf/>
+- 밀린 독서 모임: <https://hi134340-jpg.github.io/milled-bookclub/>
 
 ## 폴더 구조
 
 ```
-index.html                  세 사이트로 가는 입구 페이지
+index.html                  네 사이트로 가는 입구 페이지
 morning-articles/           아침 경제·출판 기사 (정적 사이트)
 2027-mandalart/             2027 만다라트 (정적 사이트, Google 로그인 + Firestore 동기화)
 bookshelf/                  독서모임 나무 책장 (정적 사이트, 누구나 읽기 + 관리자만 편집, Firestore 실시간 동기화)
+milled-bookclub/            밀린 독서 모임 — 멤버별 책장 · 통계 (정적 사이트, 누구나 읽기 + 관리자만 편집, Firestore 실시간 동기화)
 ```
 
 ## 매일 아침 기사 올리기
@@ -37,3 +39,10 @@ push 뒤 1~2분 안에 사이트에 반영됩니다.
 
 - 책 데이터는 Firestore `bookshelf` 컬렉션에 있고, 사이트의 `관리자 로그인`(`hi134340@gmail.com`) → `책 추가`/`수정`/`삭제`로 관리합니다.
 - 자세한 내용은 `bookshelf/README.md` 참고.
+
+## 밀린 독서 모임 — 멤버별 책장
+
+- 노션 `RECORDING SPACE`의 ‘밀린 독서 모임’에서 추출한 174권 · 멤버 10명의 멤버별 책장과 📊 통계(요약 카드 · 멤버별 막대 · 월별 추이 · 장르 도넛)를 보여 줍니다.
+- 책 데이터는 Firestore `milledBookclub` 컬렉션에 있고, 사이트의 `관리자 로그인`(`hi134340@gmail.com`) → `책 추가`/`수정`/완독 토글/`삭제`로 관리합니다. 누구나 로그인 없이 실시간으로 구경할 수 있습니다.
+- 초기 데이터는 노션에서 추출한 `milled-bookclub/js/defaults.js` 스냅샷이며, 관리자가 처음 로그인하면 Firestore로 옮겨집니다.
+- 자세한 내용은 `milled-bookclub/README.md` 참고.
