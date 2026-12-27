@@ -1,7 +1,8 @@
 /* 2027 만다라트 — 앱 스크립트
- * - 보드(3×3) · 영역 상세(3×3) · 전체(9×9) 세 가지 보기
- * - PC(980px 이상)에서는 보드와 영역 상세가 좌우로 나란히 열립니다.
- * - 적은 내용은 저장소 레이어(store.js)를 통해 localStorage에, Firebase 설정이 있으면 Firestore에도 저장됩니다.
+ * - 기본 화면: 9×9 전체 만다라트 (가운데 핵심 블록 + 주변 8개 영역 블록 = 81칸)
+ * - 보조 탭: 3×3 영역 보기 (보드 → 영역 상세)
+ * - 칸을 누르면 글래스 시트/팝업에서 내용 수정 · 달성 체크
+ * - 구글 로그인(hi134340@gmail.com 전용)으로 잠금이 풀린 뒤 Firestore 실시간 동기화
  */
 (function () {
   'use strict';
@@ -30,49 +31,169 @@
   var TOTAL = IDS.length;           /* 73칸 (핵심 1 + 영역 8 + 실천 항목 64) */
   var LAST_AREA = AREAS.length - 1;
 
+  /* 3×3 보드 위치 ↔ 영역 인덱스 */
+  var posArea = [];    /* board position -> area index */
+  var posSub = [];     /* cell position -> detail index (0-based) */
+  POS.forEach(function (p, i) { posArea[p] = i; posSub[p] = i; });
   var areaOfId = {};
   AREAS.forEach(function (a, i) {
     areaOfId['a' + (i + 1)] = i;
-    for (var j = 1; j <= 8; j++) areaOfId['a' + (i + 1) + '_' + j] = i;
   });
 
   var TXT = {};
   var DONE = {};
 
-  /* ── 저장소 (localStorage 기본 + Firestore 확장 준비) ── */
+  /* ── 저장소 (구글 로그인 잠금 + Firestore 실시간 동기화) ── */
   var store = window.MandalartStore.create({
     firebaseConfig: window.FIREBASE_CONFIG || null,
     syncOptions: window.MANDALART_SYNC || {}
   });
 
   /* ── DOM ── */
+  var lockScreen = document.getElementById('lockScreen');
+  var appEl = document.getElementById('app');
+  var googleBtn = document.getElementById('googleBtn');
+  var googleLabel = document.getElementById('googleLabel');
+  var lockError = document.getElementById('lockError');
+  var lockNote = document.getElementById('lockNote');
+  var logoutBtn = document.getElementById('logoutBtn');
+  var themeBtn = document.getElementById('themeBtn');
+
+  var fullGrid = document.getElementById('fullGrid');
   var boardGrid = document.getElementById('boardGrid');
   var detailGrid = document.getElementById('detailGrid');
-  var fullGrid = document.getElementById('fullGrid');
   var detailTitle = document.getElementById('detailTitle');
-  var boardPane = document.getElementById('boardPane');
-  var detailPane = document.getElementById('detailPane');
-  var viewFull = document.getElementById('full');
-  var toggleBtn = document.getElementById('toggleBtn');
+  var detailCount = document.getElementById('detailCount');
   var backBtn = document.getElementById('backBtn');
-  var addrPath = document.getElementById('addrPath');
-  var sbDone = document.getElementById('sbDone');
+  var tabAll = document.getElementById('tabAll');
+  var tabAreas = document.getElementById('tabAreas');
+
+  var rateNum = document.getElementById('rateNum');
+  var rateFill = document.getElementById('rateFill');
+  var ratePill = document.getElementById('ratePill');
   var sbSync = document.getElementById('sbSync');
-  var rateEl = document.getElementById('rate');
-  var barEl = document.getElementById('bar');
-  var countsEl = document.getElementById('counts');
-  var gaugeBadge = document.getElementById('gaugeBadge');
   var syncStateEl = document.getElementById('syncState');
   var syncDotEl = document.getElementById('syncDot');
 
-  var DESKTOP_MQ = (window.matchMedia ? window.matchMedia('(min-width: 980px)') : { matches: false });
+  var sheetWrap = document.getElementById('sheetWrap');
+  var sheetBackdrop = document.getElementById('sheetBackdrop');
+  var sheetEl = document.getElementById('sheet');
+  var sheetEmoji = document.getElementById('sheetEmoji');
+  var sheetTitle = document.getElementById('sheetTitle');
+  var sheetSub = document.getElementById('sheetSub');
+  var sheetText = document.getElementById('sheetText');
+  var sheetDone = document.getElementById('sheetDone');
+  var sheetReset = document.getElementById('sheetReset');
+  var sheetClose = document.getElementById('sheetClose');
+
+  var DESKTOP_MQ = (window.matchMedia ? window.matchMedia('(min-width: 960px)') : { matches: false });
   function isDesktop() { return !!DESKTOP_MQ.matches; }
 
-  var view = 'board';            /* board | detail | full */
+  var view = 'all';            /* all | board | detail */
   var curArea = 0;
-  var preFull = { view: 'board', area: 0 };
+  var unlocked = false;
 
-  /* ── 저장된 값 읽기 ── */
+  /* ══════════════════════════════════════════
+     테마 (라이트 / 다크)
+     ══════════════════════════════════════════ */
+  var THEME_KEY = 'mandalart_theme';
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    if (themeBtn) {
+      themeBtn.textContent = t === 'dark' ? '☀️' : '🌙';
+      themeBtn.setAttribute('aria-label', t === 'dark' ? '라이트 모드로 바꾸기' : '다크 모드로 바꾸기');
+      themeBtn.title = t === 'dark' ? '라이트 모드로' : '다크 모드로';
+    }
+  }
+  (function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) {}
+    var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    applyTheme(saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light'));
+  })();
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    });
+  }
+
+  /* ══════════════════════════════════════════
+     잠금 / 인증 UI
+     ══════════════════════════════════════════ */
+  function clearRendered() {
+    fullGrid.textContent = '';
+    boardGrid.textContent = '';
+    detailGrid.textContent = '';
+    detailTitle.textContent = '';
+    TXT = {};
+    DONE = {};
+  }
+
+  function lockApp() {
+    unlocked = false;
+    closeSheet(true);
+    clearRendered();
+    appEl.hidden = true;
+    lockScreen.hidden = false;
+    document.body.classList.remove('unlocked');
+    window.scrollTo(0, 0);
+  }
+
+  function unlockApp() {
+    if (unlocked) return;
+    unlocked = true;
+    lockScreen.hidden = true;
+    appEl.hidden = false;
+    document.body.classList.add('unlocked');
+    readAll();
+    applyView(parseHash(), { scrollTop: false });
+  }
+
+  store.onAuth(function (auth) {
+    if (auth.user) {
+      if (logoutBtn) logoutBtn.title = auth.user.email + ' 계정으로 로그인됨';
+      unlockApp();
+      return;
+    }
+    lockApp();
+    if (!googleBtn) return;
+    googleBtn.disabled = !auth.resolved || auth.busy;
+    if (googleLabel) {
+      googleLabel.textContent = auth.busy ? 'Google 계정 확인 중…' : 'Google로 로그인';
+    }
+    if (lockError) {
+      if (auth.error) {
+        lockError.textContent = auth.error;
+        lockError.hidden = false;
+      } else {
+        lockError.hidden = true;
+        lockError.textContent = '';
+      }
+    }
+    if (lockNote) {
+      var allowed = store.getAllowedEmail ? store.getAllowedEmail() : 'hi134340@gmail.com';
+      lockNote.textContent = auth.resolved
+        ? allowed + ' 계정으로만 열 수 있어요'
+        : '로그인 상태 확인 중…';
+    }
+  });
+
+  if (googleBtn) {
+    googleBtn.addEventListener('click', function () {
+      store.signIn();
+    });
+  }
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', function () {
+      store.signOut();
+    });
+  }
+
+  /* ══════════════════════════════════════════
+     값 읽기 / 저장
+     ══════════════════════════════════════════ */
   function readAll() {
     for (var k = 0; k < IDS.length; k++) {
       var id = IDS[k];
@@ -92,106 +213,140 @@
     store.set('done_' + id, val ? '1' : '0');
   }
 
-  /* ── 한 칸 만들기 ── */
-  function makeCell(id, opt) {
-    opt = opt || {};
-    var el = document.createElement('div');
-    el.className = 'cell' + (DONE[id] ? ' done' : '') + (opt.cls ? ' ' + opt.cls : '');
+  /* ══════════════════════════════════════════
+     9×9 전체 만다라트 (기본 화면)
+     ══════════════════════════════════════════ */
+  function cellInfo(id) {
+    if (id === 'root') {
+      return { emoji: '🌟', title: '2027 핵심 목표', sub: '한 해의 중심 목표' };
+    }
+    var m = /^a([1-8])(?:_([1-8]))?$/.exec(id);
+    if (!m) return { emoji: '💧', title: '', sub: '' };
+    var ai = Number(m[1]) - 1;
+    var a = AREAS[ai];
+    if (m[2]) {
+      return { emoji: a.e, title: a.n, sub: '실천 항목 ' + m[2] };
+    }
+    return { emoji: a.e, title: a.n, sub: '영역 목표' };
+  }
+
+  function makeFullCell(id, kind, ai) {
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'mcell ' + kind + (DONE[id] ? ' done' : '');
     el.setAttribute('data-id', id);
+    el.setAttribute('aria-pressed', DONE[id] ? 'true' : 'false');
 
-    var dot = document.createElement('button');
-    dot.setAttribute('type', 'button');
-    dot.className = 'dot';
-    dot.setAttribute('aria-label', '달성 표시');
-    dot.setAttribute('aria-pressed', DONE[id] ? 'true' : 'false');
-    dot.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      saveDone(id, !DONE[id]);
-      el.classList.toggle('done', DONE[id]);
-      dot.setAttribute('aria-pressed', DONE[id] ? 'true' : 'false');
-      afterChange();
-    });
-    el.appendChild(dot);
-
-    if (opt.emblem || opt.label) {
-      var top = document.createElement('div');
-      top.className = 'tile-top';
-      if (opt.emblem) {
-        var em = document.createElement('span');
-        em.className = 'emblem';
-        em.textContent = opt.emblem;
-        top.appendChild(em);
-      }
-      if (opt.label) {
-        var lb = document.createElement('span');
-        lb.className = 'label';
-        lb.textContent = opt.label;
-        top.appendChild(lb);
-      }
-      el.appendChild(top);
+    if (kind === 'root') {
+      el.setAttribute('aria-label', '핵심 목표: ' + (TXT[id] || ''));
+      var rl = document.createElement('span');
+      rl.className = 'mini-label';
+      rl.textContent = '핵심 목표';
+      el.appendChild(rl);
+    } else if (kind === 'hub') {
+      var a = AREAS[ai];
+      var em = document.createElement('span');
+      em.className = 'em';
+      em.textContent = a.e;
+      el.appendChild(em);
+      el.setAttribute('aria-label', a.n + ' 영역: ' + (TXT[id] || ''));
+    } else {
+      el.setAttribute('aria-label', (TXT[id] || '실천 항목') + ' — 눌러서 고치기');
     }
 
-    var txt = document.createElement('div');
-    txt.className = 'txt';
-    txt.setAttribute('data-ph', opt.ph || '내용 적기');
+    var txt = document.createElement('span');
+    txt.className = 'mtxt';
     txt.textContent = TXT[id] || '';
     el.appendChild(txt);
 
-    if (opt.editable !== false) {
-      txt.setAttribute('contenteditable', 'true');
-      txt.setAttribute('spellcheck', 'false');
-      txt.setAttribute('enterkeyhint', 'done');
-      txt.addEventListener('focus', function () { el.classList.add('editing'); });
-      txt.addEventListener('blur', function () {
-        el.classList.remove('editing');
-        var v = (txt.innerText || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-        txt.textContent = v;
-        saveText(id, v);
-        afterChange();
-      });
-      txt.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter') { ev.preventDefault(); txt.blur(); }
-        else if (ev.key === 'Escape') { txt.textContent = TXT[id]; txt.blur(); }
-      });
-      txt.addEventListener('paste', function (ev) {
-        ev.preventDefault();
-        var clip = (ev.clipboardData || window.clipboardData);
-        var t = clip ? clip.getData('text') : '';
-        document.execCommand('insertText', false, t.replace(/\s+/g, ' '));
-      });
-    }
+    el.addEventListener('click', function () { openSheet(id); });
     return el;
   }
 
-  /* ── 영역 타일 (보드) ── */
+  function renderFull() {
+    fullGrid.textContent = '';
+    for (var blockPos = 0; blockPos < 9; blockPos++) {
+      var block = document.createElement('div');
+      block.className = 'block ' + (blockPos === 4 ? 'tint-center center' : 'tint-' + (posArea[blockPos] + 1));
+      block.setAttribute('data-block', String(blockPos));
+
+      for (var lp = 0; lp < 9; lp++) {
+        var cell;
+        if (blockPos === 4) {
+          if (lp === 4) {
+            cell = makeFullCell('root', 'root', -1);
+          } else {
+            var ai = posArea[lp];
+            cell = makeFullCell('a' + (ai + 1), 'hub', ai);
+          }
+        } else {
+          var aj = posArea[blockPos];
+          if (lp === 4) {
+            cell = makeFullCell('a' + (aj + 1), 'hub', aj);
+          } else {
+            var dj = posSub[lp];
+            cell = makeFullCell('a' + (aj + 1) + '_' + (dj + 1), 'sub', aj);
+          }
+        }
+        block.appendChild(cell);
+      }
+      fullGrid.appendChild(block);
+    }
+  }
+
+  /* ══════════════════════════════════════════
+     3×3 영역 보기 (보조)
+     ══════════════════════════════════════════ */
+  function makeCell(id, opt) {
+    opt = opt || {};
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'cell' + (DONE[id] ? ' done' : '') + (opt.cls ? ' ' + opt.cls : '') + (opt.tint ? ' tint-' + opt.tint : '');
+    el.setAttribute('data-id', id);
+    el.setAttribute('aria-pressed', DONE[id] ? 'true' : 'false');
+
+    if (opt.emblem) {
+      var em = document.createElement('span');
+      em.className = 'em';
+      em.textContent = opt.emblem;
+      el.appendChild(em);
+    }
+    if (opt.label) {
+      var lb = document.createElement('span');
+      lb.className = 'label';
+      lb.textContent = opt.label;
+      el.appendChild(lb);
+    }
+
+    var txt = document.createElement('span');
+    txt.className = 'txt';
+    txt.textContent = TXT[id] || '';
+    el.appendChild(txt);
+
+    if (opt.miniLabel) {
+      var ml = document.createElement('span');
+      ml.className = 'mini-label';
+      ml.textContent = opt.miniLabel;
+      el.appendChild(ml);
+    }
+
+    el.addEventListener('click', function () { openSheet(id); });
+    return el;
+  }
+
   function makeTile(i) {
     var a = AREAS[i];
     var id = 'a' + (i + 1);
-    var el = document.createElement('div');
-    el.className = 'cell' + (DONE[id] ? ' done' : '') + (i === curArea ? ' current' : '');
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'cell tile tint-' + (i + 1) + (DONE[id] ? ' done' : '') + (i === curArea ? ' current' : '');
     el.setAttribute('data-id', id);
-    el.setAttribute('role', 'button');
-    el.setAttribute('tabindex', '0');
-    el.setAttribute('aria-label', a.n + ' 세부 열기');
+    el.setAttribute('aria-label', a.n + ' 영역 열기 · ' + TXT[id]);
 
-    var dot = document.createElement('button');
-    dot.setAttribute('type', 'button');
-    dot.className = 'dot';
-    dot.setAttribute('aria-label', a.n + ' 영역 달성');
-    dot.setAttribute('aria-pressed', DONE[id] ? 'true' : 'false');
-    dot.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      saveDone(id, !DONE[id]);
-      el.classList.toggle('done', DONE[id]);
-      dot.setAttribute('aria-pressed', DONE[id] ? 'true' : 'false');
-      afterChange();
-    });
-    el.appendChild(dot);
-
-    var top = document.createElement('div');
+    var top = document.createElement('span');
     top.className = 'tile-top';
     var em = document.createElement('span');
-    em.className = 'emblem';
+    em.className = 'em';
     em.textContent = a.e;
     var lb = document.createElement('span');
     lb.className = 'label';
@@ -200,9 +355,9 @@
     top.appendChild(lb);
     el.appendChild(top);
 
-    var txt = document.createElement('div');
+    var txt = document.createElement('span');
     txt.className = 'txt';
-    txt.textContent = TXT[id];
+    txt.textContent = TXT[id] || '';
     el.appendChild(txt);
 
     var counter = document.createElement('span');
@@ -210,174 +365,217 @@
     counter.setAttribute('data-counter', id);
     el.appendChild(counter);
 
-    var mini = document.createElement('div');
+    var mini = document.createElement('span');
     mini.className = 'mini';
     var fill = document.createElement('i');
     fill.setAttribute('data-fill', id);
     mini.appendChild(fill);
     el.appendChild(mini);
 
-    function open() { openArea(i); }
-    el.addEventListener('click', open);
-    el.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); }
-    });
+    el.addEventListener('click', function () { openArea(i); });
     return el;
   }
 
-  function makeCore() {
-    var el = document.createElement('div');
-    el.className = 'cell core' + (DONE.root ? ' done' : '');
-    el.setAttribute('data-id', 'root');
+  function makeCoreTile() {
+    var id = 'root';
+    var el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'cell tile core tint-center' + (DONE[id] ? ' done' : '');
+    el.setAttribute('data-id', id);
+    el.setAttribute('aria-label', '2027 핵심 목표 고치기');
 
-    var dot = document.createElement('button');
-    dot.setAttribute('type', 'button');
-    dot.className = 'dot';
-    dot.setAttribute('aria-label', '핵심 목표 달성');
-    dot.setAttribute('aria-pressed', DONE.root ? 'true' : 'false');
-    dot.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      saveDone('root', !DONE.root);
-      el.classList.toggle('done', DONE.root);
-      dot.setAttribute('aria-pressed', DONE.root ? 'true' : 'false');
-      afterChange();
-    });
-    el.appendChild(dot);
-
-    var lb = document.createElement('div');
+    var lb = document.createElement('span');
     lb.className = 'label';
     lb.textContent = '2027 핵심 목표';
     el.appendChild(lb);
 
-    var txt = document.createElement('div');
+    var txt = document.createElement('span');
     txt.className = 'txt';
-    txt.setAttribute('data-ph', '한 줄로 적어 보기');
-    txt.setAttribute('contenteditable', 'true');
-    txt.setAttribute('spellcheck', 'false');
-    txt.setAttribute('enterkeyhint', 'done');
-    txt.textContent = TXT.root;
-    txt.addEventListener('focus', function () { el.classList.add('editing'); });
-    txt.addEventListener('blur', function () {
-      el.classList.remove('editing');
-      var v = (txt.innerText || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-      txt.textContent = v;
-      saveText('root', v);
-      afterChange();
-    });
-    txt.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); txt.blur(); }
-      else if (ev.key === 'Escape') { txt.textContent = TXT.root; txt.blur(); }
-    });
-    txt.addEventListener('paste', function (ev) {
-      ev.preventDefault();
-      var clip = (ev.clipboardData || window.clipboardData);
-      var t = clip ? clip.getData('text') : '';
-      document.execCommand('insertText', false, t.replace(/\s+/g, ' '));
-    });
+    txt.textContent = TXT[id] || '';
     el.appendChild(txt);
+
+    el.addEventListener('click', function () { openSheet(id); });
     return el;
   }
 
-  /* ── 보드 (3×3) ── */
   function renderBoard() {
     boardGrid.textContent = '';
-    var posArea = [];
-    POS.forEach(function (p, i) { posArea[p] = i; });
     for (var p = 0; p < 9; p++) {
-      if (p === 4) boardGrid.appendChild(makeCore());
+      if (p === 4) boardGrid.appendChild(makeCoreTile());
       else boardGrid.appendChild(makeTile(posArea[p]));
     }
   }
 
-  /* ── 영역 상세 (3×3) ── */
   function renderDetail(i) {
     var a = AREAS[i];
     detailTitle.textContent = '';
     var em = document.createElement('span');
-    em.className = 'emblem';
+    em.className = 'em';
     em.textContent = a.e;
     detailTitle.appendChild(em);
     detailTitle.appendChild(document.createTextNode(a.n));
-    detailPane.setAttribute('aria-label', a.n + ' 영역 상세');
+    if (detailCount) detailCount.textContent = '';
 
     detailGrid.textContent = '';
-    var posSub = [];
-    POS.forEach(function (p, j) { posSub[p] = j; });
-
     var aid = 'a' + (i + 1);
     for (var p = 0; p < 9; p++) {
       if (p === 4) {
-        detailGrid.appendChild(makeCell(aid, { cls: 'hub', emblem: a.e, label: a.n, ph: '이 영역의 목표' }));
+        detailGrid.appendChild(makeCell(aid, { cls: 'hub tint-center', emblem: a.e, txt: TXT[aid], miniLabel: '영역 목표' }));
       } else {
         var j = posSub[p];
-        detailGrid.appendChild(makeCell(aid + '_' + (j + 1), { ph: '실천 항목 적기' }));
+        detailGrid.appendChild(makeCell(aid + '_' + (j + 1), { tint: i + 1 }));
       }
     }
   }
 
-  /* ── 9×9 전체 ── */
-  function renderFull() {
-    fullGrid.textContent = '';
-    var areaOfBlock = [];
-    POS.forEach(function (p, i) { areaOfBlock[p] = i; });
-    var subOfPos = [];
-    POS.forEach(function (p, j) { subOfPos[p] = j; });
+  /* ══════════════════════════════════════════
+     글래스 시트 (칸 편집 · 달성 체크)
+     ══════════════════════════════════════════ */
+  var sheetId = null;
+  var sheetSaveTimer = null;
 
-    for (var b = 0; b < 9; b++) {
-      for (var c = 0; c < 9; c++) {
-        var id, kind;
-        if (b === 4 && c === 4) { id = 'root'; kind = 'root'; }
-        else if (b === 4) {
-          var ai = subOfPos[c];
-          id = 'a' + (ai + 1);
-          kind = 'hub';
-        } else {
-          var aj = areaOfBlock[b];
-          if (c === 4) { id = 'a' + (aj + 1); kind = 'hub'; }
-          else { id = 'a' + (aj + 1) + '_' + (subOfPos[c] + 1); kind = 'sub'; }
-        }
-        var el = document.createElement('div');
-        el.className = 'mcell' + (DONE[id] ? ' done' : '');
-        if (kind === 'root') el.classList.add('root');
-        if (kind === 'hub') el.classList.add('hub');
-        el.setAttribute('data-id', id);
-        el.setAttribute('role', 'button');
-        el.setAttribute('tabindex', '0');
-        el.setAttribute('aria-label', (kind === 'hub' ? AREAS[areaOfId[id]].n : TXT[id]) || '빈 칸');
-        var t = document.createElement('span');
-        t.className = 'mtxt';
-        t.textContent = kind === 'hub' ? AREAS[areaOfId[id]].n : (TXT[id] || '');
-        el.appendChild(t);
-        (function (cellId) {
-          el.addEventListener('click', function () { jumpTo(cellId); });
-          el.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); jumpTo(cellId); }
-          });
-        })(id);
-        fullGrid.appendChild(el);
-      }
+  function cleanText(v) {
+    return String(v || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function commitSheet() {
+    if (sheetSaveTimer) { clearTimeout(sheetSaveTimer); sheetSaveTimer = null; }
+    if (!sheetId) return;
+    var id = sheetId;
+    var val = cleanText(sheetText.value);
+    if (val !== sheetText.value) sheetText.value = val;
+    if (TXT[id] !== val) {
+      saveText(id, val);
+      refreshCell(id);
+      afterChange();
+    }
+    updateSheetButtons();
+  }
+
+  function updateSheetButtons() {
+    if (!sheetId) return;
+    var done = !!DONE[sheetId];
+    sheetDone.setAttribute('aria-pressed', done ? 'true' : 'false');
+    sheetDone.textContent = done ? '✓ 달성 완료' : '💧 달성 체크';
+    var isDefault = (TXT[sheetId] === DEFAULTS[sheetId]);
+    sheetReset.hidden = isDefault;
+  }
+
+  function openSheet(id) {
+    if (!unlocked || !DEFAULTS.hasOwnProperty.call(DEFAULTS, id)) return;
+    sheetId = id;
+    var info = cellInfo(id);
+    sheetEmoji.textContent = info.emoji;
+    sheetTitle.textContent = info.title;
+    sheetSub.textContent = info.sub;
+    sheetText.value = TXT[id] || '';
+    sheetText.placeholder = (id === 'root') ? '핵심 목표를 적어 보세요' : '내용을 적어 보세요';
+    updateSheetButtons();
+
+    sheetWrap.hidden = false;
+    document.body.classList.add('sheet-open');
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () { sheetWrap.classList.add('open'); });
+    });
+    if (sheetEl && sheetEl.focus) {
+      try { sheetEl.focus({ preventScroll: true }); } catch (e) {}
     }
   }
 
-  function placeCaret(el) {
-    try {
-      var r = document.createRange();
-      r.selectNodeContents(el);
-      r.collapse(false);
-      var s = window.getSelection();
-      s.removeAllRanges();
-      s.addRange(r);
-    } catch (e) {}
+  function closeSheet(skipSave) {
+    if (sheetWrap.hidden) { sheetId = null; return; }
+    if (!skipSave) commitSheet();
+    else if (sheetSaveTimer) { clearTimeout(sheetSaveTimer); sheetSaveTimer = null; }
+    sheetWrap.classList.remove('open');
+    document.body.classList.remove('sheet-open');
+    sheetId = null;
+    window.setTimeout(function () {
+      if (!sheetWrap.classList.contains('open')) sheetWrap.hidden = true;
+    }, 220);
   }
 
-  function jumpTo(id) {
-    if (id === 'root') {
-      navigate('board', curArea, { focusId: 'root', scrollTop: true });
-      return;
+  sheetText.addEventListener('input', function () {
+    if (sheetSaveTimer) clearTimeout(sheetSaveTimer);
+    sheetSaveTimer = setTimeout(commitSheet, 350);
+  });
+  sheetText.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+      ev.preventDefault();
+      commitSheet();
+      sheetText.blur();
     }
-    openArea(areaOfId[id], id);
+    if (ev.key === 'Escape') { ev.preventDefault(); closeSheet(); }
+  });
+  sheetDone.addEventListener('click', function () {
+    if (!sheetId) return;
+    commitSheet();
+    var next = !DONE[sheetId];
+    saveDone(sheetId, next);
+    refreshCell(sheetId);
+    afterChange();
+    updateSheetButtons();
+  });
+  sheetReset.addEventListener('click', function () {
+    if (!sheetId) return;
+    sheetText.value = DEFAULTS[sheetId];
+    commitSheet();
+  });
+  sheetClose.addEventListener('click', function () { closeSheet(); });
+  sheetBackdrop.addEventListener('click', function () { closeSheet(); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !sheetWrap.hidden) closeSheet();
+  });
+
+  /* ══════════════════════════════════════════
+     화면 갱신
+     ══════════════════════════════════════════ */
+  function refreshCell(id) {
+    var nodes = document.querySelectorAll('[data-id="' + id + '"]');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      el.classList.toggle('done', !!DONE[id]);
+      el.setAttribute('aria-pressed', DONE[id] ? 'true' : 'false');
+      var t = el.querySelector('.mtxt, .txt');
+      if (t && t.textContent !== (TXT[id] || '')) t.textContent = TXT[id] || '';
+    }
+    /* 영역 허브(타일) 라벨 갱신 */
+    var labels = document.querySelectorAll('.label[data-label-for="' + id + '"]');
+    for (var j = 0; j < labels.length; j++) labels[j].textContent = TXT[id] || '';
   }
 
+  function updateProgress() {
+    var done = 0;
+    for (var k = 0; k < IDS.length; k++) if (DONE[IDS[k]]) done++;
+    var pct = Math.round(done / TOTAL * 100);
+    if (rateNum) rateNum.textContent = String(done);
+    if (rateFill) rateFill.style.width = pct + '%';
+    if (ratePill) {
+      ratePill.title = '달성률 ' + pct + '%';
+      ratePill.setAttribute('aria-label', '달성 ' + done + ' / ' + TOTAL + '칸, ' + pct + '%');
+    }
+  }
+
+  function updateCounters() {
+    AREAS.forEach(function (a, i) {
+      var aid = 'a' + (i + 1);
+      var n = 0;
+      for (var j = 1; j <= 8; j++) if (DONE[aid + '_' + j]) n++;
+      var c = document.querySelector('[data-counter="' + aid + '"]');
+      var f = document.querySelector('[data-fill="' + aid + '"]');
+      if (c) c.textContent = n + '/8';
+      if (f) f.style.width = (n / 8 * 100) + '%';
+      if (view === 'detail' && curArea === i && detailCount) detailCount.textContent = n + '/8';
+    });
+  }
+
+  function afterChange() {
+    updateProgress();
+    if (view === 'board' || view === 'detail') updateCounters();
+  }
+
+  /* ══════════════════════════════════════════
+     라우팅 (해시)
+     ══════════════════════════════════════════ */
   function clampArea(n) {
     n = Number(n);
     if (!isFinite(n) || n < 0) n = 0;
@@ -386,17 +584,17 @@
   }
 
   function hashFor(v, area) {
-    if (v === 'full') return '#/all';
+    if (v === 'board') return '#/board';
     if (v === 'detail') return '#/area/' + (clampArea(area) + 1);
-    return '#/board';
+    return '#/all';
   }
 
   function parseHash() {
     var h = String(window.location.hash || '').replace(/^#\/?/, '');
-    if (h === 'all') return { view: 'full', area: curArea };
+    if (h === 'board') return { view: 'board', area: curArea };
     var m = /^area\/([1-8])$/.exec(h);
     if (m) return { view: 'detail', area: Number(m[1]) - 1 };
-    return { view: 'board', area: curArea };
+    return { view: 'all', area: curArea };
   }
 
   function navigate(nextView, nextArea, opts) {
@@ -407,148 +605,111 @@
         window.history.pushState(state, '', hash);
       } catch (e) {
         window.location.hash = hash;
-        return; /* hashchange가 이어서 applyView를 부릅니다 */
+        return;
       }
     }
     applyView(state, opts);
   }
 
-  function openArea(i, focusId) {
-    navigate('detail', i, { focusId: focusId, scrollTop: true });
+  function openArea(i) {
+    navigate('detail', i, { scrollTop: true });
   }
 
   function applyView(next, opts) {
+    if (!unlocked) return;
     view = next.view;
     curArea = clampArea(next.area);
     document.body.setAttribute('data-view', view);
 
-    toggleBtn.textContent = (view === 'full') ? '영역 보기' : '9×9 전체';
-    toggleBtn.setAttribute('aria-label', (view === 'full') ? '영역 보기로 돌아가기' : '9×9 전체 그리드 보기');
+    var allActive = (view === 'all');
+    tabAll.classList.toggle('active', allActive);
+    tabAll.setAttribute('aria-selected', allActive ? 'true' : 'false');
+    tabAreas.classList.toggle('active', !allActive);
+    tabAreas.setAttribute('aria-selected', !allActive ? 'true' : 'false');
 
-    var canBack = (view === 'detail' && !isDesktop());
-    backBtn.disabled = !canBack;
-    backBtn.classList.toggle('dim', !canBack);
-    backBtn.hidden = isDesktop();
-
-    if (view === 'full') addrPath.textContent = '/2027-mandalart/all';
-    else if (view === 'detail') addrPath.textContent = '/2027-mandalart/a' + (curArea + 1);
-    else addrPath.textContent = '/2027-mandalart';
-
-    if (view === 'full') {
+    if (view === 'all') {
       renderFull();
+      updateProgress();
     } else {
-      renderDetail(curArea);
       renderBoard();
+      renderDetail(curArea);
       updateCounters();
-    }
-    updateProgress();
-
-    if (opts && opts.focusId) {
-      (function (fid) {
-        window.requestAnimationFrame(function () {
-          var sel = '[data-id="' + fid + '"] .txt';
-          var t = detailGrid.querySelector(sel) || boardGrid.querySelector(sel);
-          if (t && t.isContentEditable) { t.focus(); placeCaret(t); }
-        });
-      })(opts.focusId);
+      updateProgress();
     }
     if (opts && opts.scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  /* ── 진행률 ── */
-  function updateProgress() {
-    var done = 0;
-    for (var k = 0; k < IDS.length; k++) if (DONE[IDS[k]]) done++;
-    var pct = Math.round(done / TOTAL * 100);
-    rateEl.textContent = pct + '%';
-    barEl.style.width = pct + '%';
-    countsEl.textContent = '완료 ' + done + ' / ' + TOTAL + '칸';
-    if (sbDone) sbDone.textContent = '완료 ' + done + ' / ' + TOTAL;
-  }
+  tabAll.addEventListener('click', function () {
+    navigate('all', curArea, { scrollTop: true });
+  });
+  tabAreas.addEventListener('click', function () {
+    if (view === 'detail') return; /* 이미 영역 상세를 보고 있으면 그대로 */
+    navigate('board', curArea, { scrollTop: true });
+  });
+  backBtn.addEventListener('click', function () {
+    navigate('board', curArea, { scrollTop: true });
+  });
 
-  function updateCounters() {
-    AREAS.forEach(function (a, i) {
-      var aid = 'a' + (i + 1);
-      var n = 0;
-      for (var j = 1; j <= 8; j++) if (DONE[aid + '_' + j]) n++;
-      var c = boardGrid.querySelector('[data-counter="' + aid + '"]');
-      var f = boardGrid.querySelector('[data-fill="' + aid + '"]');
-      if (c) c.textContent = n + '/8';
-      if (f) f.style.width = (n / 8 * 100) + '%';
-    });
-  }
+  window.addEventListener('popstate', function () { applyView(parseHash()); });
+  window.addEventListener('hashchange', function () { applyView(parseHash()); });
 
-  function afterChange() {
-    updateProgress();
-    if (view === 'full') renderFull();
-    else updateCounters();
-  }
-
-  /* ── 다른 기기·다른 탭에서 바뀐 값 화면에 반영 ── */
-  function syncTextInDOM(id, text) {
-    var texts = document.querySelectorAll('.cell[data-id="' + id + '"] .txt');
-    for (var i = 0; i < texts.length; i++) {
-      var el = texts[i];
-      if (document.activeElement === el) continue; /* 입력 중인 칸은 건드리지 않는다 */
-      if (el.textContent !== text) el.textContent = text;
-    }
-    var mcs = document.querySelectorAll('.mcell[data-id="' + id + '"]');
-    for (var j = 0; j < mcs.length; j++) {
-      if (mcs[j].classList.contains('hub')) continue; /* 허브 칸은 영역 이름을 보여 줌 */
-      var mt = mcs[j].querySelector('.mtxt');
-      if (mt && mt.textContent !== text) mt.textContent = text;
-    }
-  }
-
-  function syncDoneInDOM(id, done) {
-    var cells = document.querySelectorAll('.cell[data-id="' + id + '"], .mcell[data-id="' + id + '"]');
-    for (var i = 0; i < cells.length; i++) {
-      cells[i].classList.toggle('done', done);
-      var dot = cells[i].querySelector('.dot');
-      if (dot) dot.setAttribute('aria-pressed', done ? 'true' : 'false');
-    }
-    updateProgress();
-    if (view !== 'full') updateCounters();
-  }
-
+  /* ══════════════════════════════════════════
+     다른 기기·다른 탭에서 바뀐 값 반영
+     ══════════════════════════════════════════ */
   function handleStoreChange(ev) {
-    if (!ev || ev.source === 'local') return;
+    if (!unlocked || !ev || ev.source === 'local') return;
     var key = ev.key;
     if (key.indexOf('cell_') === 0) {
       var id = key.slice(5);
-      if (!Object.prototype.hasOwnProperty.call(DEFAULTS, id)) return;
+      if (!DEFAULTS.hasOwnProperty.call(DEFAULTS, id)) return;
       var next = (ev.value === null) ? DEFAULTS[id] : ev.value;
       TXT[id] = next;
-      syncTextInDOM(id, next);
+      refreshCell(id);
+      if (sheetId === id && document.activeElement !== sheetText) {
+        sheetText.value = next;
+        updateSheetButtons();
+      }
     } else if (key.indexOf('done_') === 0) {
       var did = key.slice(5);
-      if (!Object.prototype.hasOwnProperty.call(DEFAULTS, did)) return;
+      if (!DEFAULTS.hasOwnProperty.call(DEFAULTS, did)) return;
       DONE[did] = (ev.value === '1');
-      syncDoneInDOM(did, DONE[did]);
+      refreshCell(did);
+      afterChange();
+      if (sheetId === did) updateSheetButtons();
     }
     flashExternal(ev.source);
   }
 
-  /* ── 동기화 상태 표시 ── */
+  /* ══════════════════════════════════════════
+     동기화 상태 표시
+     ══════════════════════════════════════════ */
   var STATUS_UI = {
-    local: { menu: '자동 저장 켜짐', sb: '이 기기 저장', led: '' },
-    connecting: { menu: '동기화 연결 중…', sb: '연결 중…', led: 'wait' },
-    synced: { menu: '실시간 동기화 켜짐', sb: '실시간 동기화', led: 'on' },
-    error: { menu: '이 기기에 저장 · 동기화 오류', sb: '동기화 오류', led: 'err' }
+    locked: { text: '잠김', led: '' },
+    local: { text: '이 기기 저장', led: '' },
+    connecting: { text: '연결 중…', led: 'wait' },
+    synced: { text: '실시간 동기화', led: 'on' },
+    error: { text: '동기화 오류', led: 'err' }
   };
   var flashTimer = null;
 
   function applyStatus(status) {
     var ui = STATUS_UI[status] || STATUS_UI.local;
-    if (syncStateEl) syncStateEl.textContent = ui.menu;
+    if (syncStateEl) syncStateEl.textContent = ui.text;
     if (syncDotEl) syncDotEl.className = 'ledot' + (ui.led ? ' ' + ui.led : '');
-    if (sbSync && !flashTimer) sbSync.textContent = ui.sb;
+    var pill = sbSync;
+    if (pill) {
+      pill.classList.toggle('is-synced', status === 'synced');
+      pill.classList.toggle('is-error', status === 'error');
+      pill.title = '저장 상태: ' + ui.text;
+    }
+    if (sbSync && !flashTimer) sbSync.setAttribute('aria-label', '저장 상태: ' + ui.text);
   }
 
   function flashExternal(source) {
     if (!sbSync) return;
     if (flashTimer) clearTimeout(flashTimer);
-    sbSync.textContent = (source === 'tab') ? '다른 탭에서 반영됨' : '다른 기기에서 반영됨';
+    var msg = (source === 'tab') ? '다른 탭에서 반영됨' : '다른 기기에서 반영됨';
+    if (syncStateEl) syncStateEl.textContent = msg;
     sbSync.classList.add('flash');
     flashTimer = setTimeout(function () {
       flashTimer = null;
@@ -557,34 +718,10 @@
     }, 2400);
   }
 
-  /* ── 이벤트 ── */
-  toggleBtn.addEventListener('click', function () {
-    if (view === 'full') {
-      var backView = (preFull && preFull.view !== 'full') ? preFull.view : 'board';
-      navigate(backView, curArea, { scrollTop: true });
-    } else {
-      preFull = { view: view, area: curArea };
-      navigate('full', curArea, { scrollTop: true });
-    }
-  });
-
-  backBtn.addEventListener('click', function () {
-    if (view !== 'detail' || isDesktop()) return;
-    navigate('board', curArea, { scrollTop: true });
-  });
-
-  window.addEventListener('popstate', function () { applyView(parseHash()); });
-  window.addEventListener('hashchange', function () { applyView(parseHash()); });
-
-  function onMqChange() { applyView({ view: view, area: curArea }); }
-  if (DESKTOP_MQ.addEventListener) DESKTOP_MQ.addEventListener('change', onMqChange);
-  else if (DESKTOP_MQ.addListener) DESKTOP_MQ.addListener(onMqChange);
-
-  /* ── 시작 ── */
-  readAll();
-  if (gaugeBadge) gaugeBadge.textContent = TOTAL + '칸';
+  /* ══════════════════════════════════════════
+     시작
+     ══════════════════════════════════════════ */
   store.onStatus(applyStatus);
   store.subscribe(handleStoreChange);
   store.init();
-  applyView(parseHash());
 })();

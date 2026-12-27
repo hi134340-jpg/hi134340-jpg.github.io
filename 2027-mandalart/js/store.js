@@ -1,29 +1,28 @@
 /*!
- * store.js — 2027 만다라트 저장소 레이어
+ * store.js — 2027 만다라트 저장소 + 구글 로그인 잠금 + Firestore 실시간 동기화
  *
- *   기본: 이 브라우저의 localStorage에 키마다 따로 저장 (cell_a1, done_a1, ... — 미니앱과 같은 키 이름)
- *   확장: firebase-config.js에 Firebase 설정을 넣으면 Firestore와 실시간 양방향 동기화가 켜집니다.
+ *   · Firebase 설정이 있으면 구글 로그인(팝업, 막히면 리디렉션)으로 잠금을 풉니다.
+ *     - allowedEmail(기본 hi134340@gmail.com) 계정만 통과
+ *     - 다른 계정으로 로그인하면 즉시 signOut() 하고 안내 문구를 띄웁니다
+ *   · 로그인된 동안에만 localStorage 캐시를 읽고, Firestore 컬렉션(mandalart2027)을 실시간 구독합니다.
+ *   · 로그아웃하면 구독을 끊고, 이 기기의 캐시(localStorage)도 비워 내용이 남지 않게 합니다.
+ *   · 설정이 없으면(로컬 개발 등) 예전처럼 이 브라우저 저장소만으로 동작합니다.
  *
- * 구조
- *   - 창고는 언제나 "키 하나 = 값 하나(문자열)" 입니다.
- *   - 다른 기기에서 바뀐 값은 onSnapshot으로 받아 localStorage에도 캐시하고 구독자에게 알립니다.
- *   - 이 기기에서 바꾼 값은 즉시 localStorage에 저장하고, Firestore가 켜져 있으면 같은 키 문서에 씁니다.
- *   - 문서 1개 = 칸 1개(컬렉션 mandalart2027 / 문서 ID = 키)라서 여러 기기가 서로 다른 칸을
- *     동시에 고쳐도 서로 덮어쓰지 않습니다.
+ * 상태(status)
+ *   'locked' | 'connecting' | 'synced' | 'error' | 'local'
  *
  * 사용법
  *   var store = window.MandalartStore.create({ firebaseConfig: window.FIREBASE_CONFIG, syncOptions: window.MANDALART_SYNC });
+ *   store.onAuth(function (a) { a = { resolved, user: {email, uid, name} | null, error, busy } });
+ *   store.onStatus(function (status, mode) { ... });
  *   store.init();
- *   store.get('cell_a1');                 // 없으면 null
- *   store.set('cell_a1', '새 내용');
- *   store.subscribe(function (ev) { ... }); // ev = { key, value, source: 'local' | 'remote' | 'tab' }
- *   store.onStatus(function (status, mode) { ... }); // status: 'local' | 'connecting' | 'synced' | 'error'
+ *   store.signIn(); store.signOut();
  */
 (function (global) {
   'use strict';
 
   var KEY_RE = /^(cell|done)_[a-z0-9_]+$/;
-  var TS_SUFFIX = '@ts'; /* 마지막 저장 시각용 보조 키 (KEY_RE에는 걸리지 않는 문자를 씁니다) */
+  var TS_SUFFIX = '@ts';
   var SDK_BASE = 'https://www.gstatic.com/firebasejs/10.12.5/';
 
   function safeLocalStorage() {
@@ -33,7 +32,6 @@
       global.localStorage.removeItem(t);
       return global.localStorage;
     } catch (e) {
-      // 저장소가 막힌 환경(일부 시크릿 모드 등): 이번 실행 동안만 메모리에 저장
       var mem = {};
       return {
         getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
@@ -54,32 +52,30 @@
     var config = options.firebaseConfig || null;
     var syncOpts = options.syncOptions || {};
     var collectionName = syncOpts.collection || 'mandalart2027';
+    var allowedEmail = String(syncOpts.allowedEmail || 'hi134340@gmail.com').trim();
+    var allowedLower = allowedEmail.toLowerCase();
     var ls = safeLocalStorage();
 
+    /* ── 값 캐시 ── */
     var cache = {};         // key -> 문자열
     var localTs = {};       // key -> 마지막으로 이 기기에서 바뀐 시각(ms)
     var listeners = [];
     var statusListeners = [];
-    var status = 'local';
-    var mode = 'local';
+    var authListeners = [];
+    var status = 'locked';
+    var mode = 'local';     // 'local' | 'firebase'
     var remoteReady = false;
-    var pendingWrites = {}; // 원격 연결이 준비되기 전에 바뀐 값
-    var pushDoc = null;     // function (key, value)
+    var pendingWrites = {};
+    var pushDoc = null;
     var clientId = 'web-' + Math.random().toString(36).slice(2, 10);
 
-    /* ── 1. localStorage에서 캐시 불러오기 ── */
-    try {
-      var loaded = [];
-      for (var i = 0; i < ls.length; i++) {
-        var k = ls.key(i);
-        if (k && KEY_RE.test(k)) loaded.push(k);
-      }
-      loaded.forEach(function (key) {
-        cache[key] = ls.getItem(key);
-        var ts = Number(ls.getItem(key + TS_SUFFIX) || 0);
-        localTs[key] = isFinite(ts) ? ts : 0;
-      });
-    } catch (e) { /* ignore */ }
+    /* ── 로그인/Firebase 상태 ── */
+    var appMod = null, authMod = null, fsMod = null;
+    var app = null, auth = null, db = null, unsubDocs = null;
+    var authUser = null;
+    var authError = '';
+    var authResolved = false;
+    var authBusy = false;
 
     /* ── 구독 알림 ── */
     function emit(key, value, source) {
@@ -94,6 +90,45 @@
       for (var n = 0; n < statusListeners.length; n++) {
         try { statusListeners[n](status, mode); } catch (e) { if (global.console) console.error(e); }
       }
+    }
+    function authPayload() {
+      return {
+        resolved: authResolved,
+        busy: authBusy,
+        error: authError,
+        user: authUser ? { email: authUser.email || '', uid: authUser.uid || '', name: authUser.displayName || '' } : null
+      };
+    }
+    function notifyAuth() {
+      var p = authPayload();
+      for (var n = 0; n < authListeners.length; n++) {
+        try { authListeners[n](p); } catch (e) { if (global.console) console.error(e); }
+      }
+    }
+
+    /* ── 캐시 불러오기/비우기 ── */
+    function loadCache() {
+      try {
+        var loaded = [];
+        for (var i = 0; i < ls.length; i++) {
+          var k = ls.key(i);
+          if (k && KEY_RE.test(k)) loaded.push(k);
+        }
+        loaded.forEach(function (key) {
+          cache[key] = ls.getItem(key);
+          var ts = Number(ls.getItem(key + TS_SUFFIX) || 0);
+          localTs[key] = isFinite(ts) ? ts : 0;
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    function clearCacheAndLocal() {
+      Object.keys(cache).forEach(function (key) {
+        try { ls.removeItem(key); ls.removeItem(key + TS_SUFFIX); } catch (e) {}
+      });
+      cache = {};
+      localTs = {};
+      pendingWrites = {};
     }
 
     /* ── 로컬 읽기/쓰기 ── */
@@ -119,16 +154,13 @@
       var prev = get(key);
       if (prev === value) return;
       writeLocal(key, value);
-      if (value !== null) {
-        if (mode === 'firestore') {
-          if (remoteReady && pushDoc) pushDoc(key, value);
-          else pendingWrites[key] = value;
-        }
+      if (value !== null && mode === 'firebase' && authUser) {
+        if (remoteReady && pushDoc) pushDoc(key, value);
+        else pendingWrites[key] = value;
       }
       emit(key, value, 'local');
     }
 
-    /* 원격/다른 탭에서 받은 값 반영 (localStorage 캐시 + 구독자 알림) */
     function applyExternal(key, value, source, updatedAt) {
       if (!KEY_RE.test(key)) return;
       if (value === null || value === undefined) {
@@ -149,9 +181,10 @@
       emit(key, value, source);
     }
 
-    /* ── 같은 브라우저의 다른 탭에서 바뀐 값 (localStorage storage 이벤트) ── */
+    /* ── 같은 브라우저의 다른 탭에서 바뀐 값 ── */
     try {
       global.addEventListener('storage', function (ev) {
+        if (mode !== 'firebase' || !authUser) return;   /* 잠겨 있으면 무시 */
         var key = ev.key;
         if (!key || !KEY_RE.test(key)) return;
         if (ev.newValue === null) {
@@ -167,134 +200,264 @@
     } catch (e) { /* ignore */ }
 
     /* ── Firestore 실시간 동기화 ── */
-    function connectFirestore() {
-      mode = 'firestore';
-      setStatus('connecting');
-
-      Promise.all([
-        import(SDK_BASE + 'firebase-app.js'),
-        import(SDK_BASE + 'firebase-firestore.js'),
-        syncOpts.anonymousAuth ? import(SDK_BASE + 'firebase-auth.js') : Promise.resolve(null)
-      ]).then(function (mods) {
-        var appMod = mods[0], fsMod = mods[1], authMod = mods[2];
-        var app = appMod.initializeApp(config);
-        var db;
+    function disconnectFirestore() {
+      if (unsubDocs) { try { unsubDocs(); } catch (e) {} unsubDocs = null; }
+      pushDoc = null;
+      pendingWrites = {};
+      remoteReady = false;
+      if (db && fsMod) {
         try {
-          db = fsMod.initializeFirestore(app, {
-            localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() })
-          });
-        } catch (e) {
-          db = fsMod.getFirestore(app);
-        }
-        var authReady = Promise.resolve();
-        if (authMod) {
-          var auth = authMod.getAuth(app);
-          if (!auth.currentUser) {
-            authReady = authMod.signInAnonymously(auth).catch(function (e) {
-              if (global.console) console.warn('[store] 익명 로그인 실패 — Firebase Console > Authentication에서 익명 로그인을 켰는지 확인하세요.', e);
-            });
+          var d = db;
+          db = null;
+          Promise.resolve(fsMod.terminate(d)).catch(function () {});
+        } catch (e) { db = null; }
+      } else {
+        db = null;
+      }
+    }
+
+    function connectFirestore() {
+      if (!app || !fsMod || !authUser) return;
+      disconnectFirestore();
+      setStatus('connecting');
+      try {
+        db = fsMod.getFirestore(app);
+      } catch (e) {
+        if (global.console) console.warn('[store] Firestore 시작 실패', e);
+        setStatus('error');
+        return;
+      }
+      var dbRef = db;
+      var colRef = fsMod.collection(dbRef, collectionName);
+
+      pushDoc = function (key, value) {
+        if (value === null || value === undefined || !dbRef) return;
+        fsMod.setDoc(fsMod.doc(colRef, key), {
+          value: String(value),
+          updatedAt: Date.now(),
+          by: clientId
+        }).catch(function (e) {
+          if (global.console) console.warn('[store] Firestore 저장 실패: ' + key, e);
+          if (e && e.code === 'permission-denied') {
+            authError = '허용된 계정이 아닙니다 (' + allowedEmail + '만 접근 가능)';
+            notifyAuth();
           }
-        }
-        return authReady.then(function () { return { db: db, fs: fsMod }; });
-      }).then(function (ctx) {
-        var db = ctx.db, fs = ctx.fs;
-        var colRef = fs.collection(db, collectionName);
+          setStatus('error');
+        });
+      };
 
-        pushDoc = function (key, value) {
-          if (value === null || value === undefined) return;
-          fs.setDoc(fs.doc(colRef, key), {
-            value: String(value),
-            updatedAt: Date.now(),
-            by: clientId
-          }).catch(function (e) {
-            if (global.console) console.warn('[store] Firestore 저장 실패: ' + key, e);
-            setStatus('error');
-          });
-        };
+      unsubDocs = fsMod.onSnapshot(colRef, { includeMetadataChanges: true }, function (snap) {
+        if (!authUser || db !== dbRef) return;
+        var fromCache = !!(snap.metadata && snap.metadata.fromCache);
 
-        fs.onSnapshot(colRef, { includeMetadataChanges: true }, function (snap) {
-          var fromCache = !!(snap.metadata && snap.metadata.fromCache);
-
-          if (!remoteReady) {
-            if (fromCache) {
-              /* 오프라인 캐시 스냅샷: 서버와 합치기 전이라 화면에 빈 칸만 미리 채워 둔다 */
-              snap.forEach(function (d) {
-                var key = d.id;
-                if (!KEY_RE.test(key)) return;
-                if (Object.prototype.hasOwnProperty.call(cache, key)) return;
-                var cdata = d.data() || {};
-                if (typeof cdata.value === 'string') {
-                  applyExternal(key, cdata.value, 'remote', cdata.updatedAt || Date.now());
-                }
-              });
-              return;
-            }
-
-            /* 첫 서버 스냅샷: 원격 값과 이 기기의 값을 합친다 */
-            var remoteKeys = {};
-            var pushLater = {};
+        if (!remoteReady) {
+          if (fromCache) {
+            /* 오프라인 캐시 스냅샷: 서버와 합치기 전이라 화면에 빈 칸만 미리 채워 둔다 */
             snap.forEach(function (d) {
               var key = d.id;
               if (!KEY_RE.test(key)) return;
-              remoteKeys[key] = true;
-              var data = d.data() || {};
-              var rval = (typeof data.value === 'string') ? data.value : null;
-              if (rval === null) return;
-              if (Object.prototype.hasOwnProperty.call(pendingWrites, key)) { pushLater[key] = true; return; }
-              var hasLocal = Object.prototype.hasOwnProperty.call(cache, key);
-              var localNewer = hasLocal && cache[key] !== rval && localTs[key] > (data.updatedAt || 0);
-              if (localNewer) {
-                // 이 기기에서 오프라인으로 바꾼 값이 더 최근이면 그 값을 올린다
-                pushLater[key] = true;
-              } else {
-                applyExternal(key, rval, 'remote', data.updatedAt || Date.now());
+              if (Object.prototype.hasOwnProperty.call(cache, key)) return;
+              var cdata = d.data() || {};
+              if (typeof cdata.value === 'string') {
+                applyExternal(key, cdata.value, 'remote', cdata.updatedAt || Date.now());
               }
             });
-            // 원격에 없는 이 기기 값(처음 연결 전에 로컬에만 있던 값)도 올린다
-            Object.keys(cache).forEach(function (key) {
-              if (!remoteKeys[key]) pushLater[key] = true;
-            });
-            pendingWrites = {};
-            remoteReady = true;
-            Object.keys(pushLater).forEach(function (key) { pushDoc(key, cache[key]); });
-            setStatus('synced');
             return;
           }
 
-          if (fromCache) return; /* 서버 기준 스냅샷이 아니면 로컬 에코만 지나가는 중 */
-
-          /* 이후: 바뀐 문서만 반영 */
-          snap.docChanges().forEach(function (ch) {
-            if (ch.type === 'removed') return;
-            var key = ch.doc.id;
+          /* 첫 서버 스냅샷: 원격 값과 이 기기의 값을 합친다 */
+          var remoteKeys = {};
+          var pushLater = {};
+          snap.forEach(function (d) {
+            var key = d.id;
             if (!KEY_RE.test(key)) return;
-            var data = ch.doc.data() || {};
-            if (typeof data.value === 'string') {
-              applyExternal(key, data.value, 'remote', data.updatedAt || Date.now());
-            }
+            remoteKeys[key] = true;
+            var data = d.data() || {};
+            var rval = (typeof data.value === 'string') ? data.value : null;
+            if (rval === null) return;
+            if (Object.prototype.hasOwnProperty.call(pendingWrites, key)) { pushLater[key] = true; return; }
+            var hasLocal = Object.prototype.hasOwnProperty.call(cache, key);
+            var localNewer = hasLocal && cache[key] !== rval && localTs[key] > (data.updatedAt || 0);
+            if (localNewer) pushLater[key] = true;
+            else applyExternal(key, rval, 'remote', data.updatedAt || Date.now());
           });
+          /* 원격에 없는 이 기기 값(처음 연결 전에 로컬에만 있던 값)도 올린다 */
+          Object.keys(cache).forEach(function (key) {
+            if (!remoteKeys[key]) pushLater[key] = true;
+          });
+          Object.keys(pendingWrites).forEach(function (key) { pushLater[key] = true; });
+          pendingWrites = {};
+          remoteReady = true;
+          Object.keys(pushLater).forEach(function (key) { pushDoc(key, cache[key]); });
           setStatus('synced');
-        }, function (err) {
-          if (global.console) console.warn('[store] 실시간 연결 오류', err);
-          setStatus('error');
+          return;
+        }
+
+        if (fromCache) return;
+
+        snap.docChanges().forEach(function (ch) {
+          if (ch.type === 'removed') return;
+          var key = ch.doc.id;
+          if (!KEY_RE.test(key)) return;
+          var data = ch.doc.data() || {};
+          if (typeof data.value === 'string') {
+            applyExternal(key, data.value, 'remote', data.updatedAt || Date.now());
+          }
         });
-      }).catch(function (err) {
-        if (global.console) console.warn('[store] Firebase를 시작하지 못해 이 기기 저장 모드로 동작합니다.', err);
-        mode = 'local';
+        setStatus('synced');
+      }, function (err) {
+        if (global.console) console.warn('[store] 실시간 연결 오류', err);
+        if (err && err.code === 'permission-denied') {
+          authError = '허용된 계정이 아닙니다 (' + allowedEmail + '만 접근 가능)';
+          notifyAuth();
+        }
         setStatus('error');
       });
     }
 
+    /* ── 인증 ── */
+    function authMessage(err) {
+      var code = (err && err.code) || '';
+      if (code === 'auth/unauthorized-domain') return '이 사이트 주소는 아직 로그인이 허용되지 않았어요.';
+      if (code === 'auth/operation-not-allowed') return 'Google 로그인이 아직 켜져 있지 않아요.';
+      if (code === 'auth/network-request-failed') return '인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+      if (code === 'auth/too-many-requests') return '로그인 시도가 많았어요. 잠시 뒤 다시 시도해 주세요.';
+      return '로그인에 실패했어요. 잠시 후 다시 시도해 주세요.';
+    }
+
+    function handleUser(user) {
+      authResolved = true;
+      var email = user && user.email ? String(user.email).toLowerCase() : '';
+      if (user && email === allowedLower) {
+        var sameUser = !!(authUser && authUser.uid === user.uid);
+        authUser = user;
+        authError = '';
+        authBusy = false;
+        if (!sameUser) loadCache();
+        notifyAuth();
+        if (!sameUser) connectFirestore();
+        return;
+      }
+      if (user) {
+        /* 다른 구글 계정 → 즉시 로그아웃하고 안내 */
+        authUser = null;
+        authError = '허용된 계정이 아닙니다 (' + allowedEmail + '만 접근 가능)';
+        authBusy = false;
+        disconnectFirestore();
+        clearCacheAndLocal();
+        setStatus('locked');
+        notifyAuth();
+        if (authMod && auth) {
+          authMod.signOut(auth).catch(function () {});
+        }
+        return;
+      }
+      /* 로그아웃 상태 */
+      authUser = null;
+      authBusy = false;
+      disconnectFirestore();
+      clearCacheAndLocal();
+      setStatus('locked');
+      notifyAuth();
+    }
+
+    function signIn() {
+      if (mode !== 'firebase' || !auth || !authMod) {
+        authError = 'Firebase 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+        notifyAuth();
+        return Promise.resolve();
+      }
+      authError = '';
+      authBusy = true;
+      notifyAuth();
+      var provider = new authMod.GoogleAuthProvider();
+      try { provider.setCustomParameters({ prompt: 'select_account' }); } catch (e) {}
+      return authMod.signInWithPopup(auth, provider).then(function () {
+        authBusy = false;
+        notifyAuth();
+      }).catch(function (err) {
+        var code = (err && err.code) || '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          /* 팝업이 막히면 같은 창에서 리디렉션으로 이어서 로그인 */
+          authBusy = true;
+          notifyAuth();
+          return authMod.signInWithRedirect(auth, provider).catch(function (e2) {
+            authBusy = false;
+            authError = authMessage(e2);
+            notifyAuth();
+          });
+        }
+        authBusy = false;
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          notifyAuth();
+          return;
+        }
+        if (global.console) console.warn('[store] 로그인 오류', err);
+        authError = authMessage(err);
+        notifyAuth();
+      });
+    }
+
+    function signOut() {
+      if (mode !== 'firebase' || !auth || !authMod) return Promise.resolve();
+      authError = '';
+      authBusy = false;
+      return authMod.signOut(auth).catch(function (e) {
+        if (global.console) console.warn('[store] 로그아웃 오류', e);
+      }).then(function () {
+        handleUser(null);
+      });
+    }
+
+    /* ── 시작 ── */
     function init() {
-      if (isConfigUsable(config)) connectFirestore();
-      else setStatus('local');
-      return Promise.resolve();
+      if (!isConfigUsable(config)) {
+        /* 설정 없음 → 예전처럼 이 기기 저장 모드 (잠금 없음) */
+        mode = 'local';
+        authResolved = true;
+        loadCache();
+        setStatus('local');
+        notifyAuth();
+        return Promise.resolve();
+      }
+      mode = 'firebase';
+      setStatus('locked');
+      return Promise.all([
+        import(SDK_BASE + 'firebase-app.js'),
+        import(SDK_BASE + 'firebase-auth.js'),
+        import(SDK_BASE + 'firebase-firestore.js')
+      ]).then(function (mods) {
+        appMod = mods[0]; authMod = mods[1]; fsMod = mods[2];
+        app = appMod.initializeApp(config);
+        auth = authMod.getAuth(app);
+        try {
+          auth.languageCode = 'ko';
+          authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(function () {});
+        } catch (e) {}
+        authMod.getRedirectResult(auth).catch(function (e) {
+          var code = (e && e.code) || '';
+          if (code && code !== 'auth/no-auth-event' && code !== 'auth/popup-closed-by-user') {
+            if (global.console) console.warn('[store] 리디렉션 로그인 오류', e);
+            authError = authMessage(e);
+            notifyAuth();
+          }
+        });
+        authMod.onAuthStateChanged(auth, handleUser);
+      }).catch(function (err) {
+        if (global.console) console.warn('[store] Firebase를 불러오지 못했습니다.', err);
+        authResolved = true;
+        authError = 'Firebase를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 새로고침해 주세요.';
+        notifyAuth();
+        setStatus('error');
+      });
     }
 
     return {
       init: init,
       get: get,
       set: set,
+      signIn: signIn,
+      signOut: signOut,
       subscribe: function (fn) {
         listeners.push(fn);
         return function () {
@@ -310,8 +473,17 @@
           if (idx >= 0) statusListeners.splice(idx, 1);
         };
       },
+      onAuth: function (fn) {
+        authListeners.push(fn);
+        try { fn(authPayload()); } catch (e) {}
+        return function () {
+          var idx = authListeners.indexOf(fn);
+          if (idx >= 0) authListeners.splice(idx, 1);
+        };
+      },
       getStatus: function () { return status; },
-      getMode: function () { return mode; }
+      getMode: function () { return mode; },
+      getAllowedEmail: function () { return allowedEmail; }
     };
   }
 
