@@ -7,6 +7,7 @@
 - 2027 만다라트: <https://hi134340-jpg.github.io/2027-mandalart/>
 - 독서모임 책장: <https://hi134340-jpg.github.io/bookshelf/>
 - 밀린 독서 모임: <https://hi134340-jpg.github.io/milled-bookclub/>
+- 목요일엔 목요명화: <https://hi134340-jpg.github.io/thursday-cinema/>
 
 ## 폴더 구조
 
@@ -16,6 +17,7 @@ morning-articles/           아침 경제·출판 기사 (정적 사이트)
 2027-mandalart/             2027 만다라트 (정적 사이트, Google 로그인 + Firestore 동기화)
 bookshelf/                  독서모임 나무 책장 (정적 사이트, 누구나 읽기 + 관리자만 편집, Firestore 실시간 동기화)
 milled-bookclub/            밀린 독서 모임 — 멤버별 책장 · 통계 (정적 사이트, 누구나 읽기 + 관리자만 편집, Firestore 실시간 동기화)
+thursday-cinema/            목요일엔 목요명화 — 영화관 아카이브 (정적 사이트, 누구나 읽기 + 관리자만 편집, Firestore 실시간 동기화)
 ```
 
 ## 매일 아침 기사 올리기
@@ -46,3 +48,9 @@ push 뒤 1~2분 안에 사이트에 반영됩니다.
 - 책 데이터는 Firestore `milledBookclub` 컬렉션에 있고, 사이트의 `관리자 로그인`(`hi134340@gmail.com`) → `책 추가`/`수정`/완독 토글/`삭제`로 관리합니다. 누구나 로그인 없이 실시간으로 구경할 수 있습니다.
 - 초기 데이터는 노션에서 추출한 `milled-bookclub/js/defaults.js` 스냅샷이며, 관리자가 처음 로그인하면 Firestore로 옮겨집니다.
 - 자세한 내용은 `milled-bookclub/README.md` 참고.
+
+## 목요일엔 목요명화 — 영화관 아카이브
+
+- 노션 `RECORDING SPACE`의 ‘목요일엔 목요명화’에서 추출한 영화 87편과 ‘보고 싶은 영화 목록’ 34편을 클래식 영화관처럼 보여 줍니다(포스터 월 · 티켓 스텁 상세 모달 · 상영 예정작 · 극장 통계).
+- 데이터는 Firestore `thursdayCinema` 컬렉션에 있고, 사이트의 `관리자 로그인`(`hi134340@gmail.com`) → `＋ 새 상영 기록`/수정/삭제와 ‘보고 싶은 영화’ 체크로 관리합니다. 누구나 로그인 없이 실시간으로 구경할 수 있습니다.
+- 포스터 83장은 `thursday-cinema/posters/`에 로컬 저장. 자세한 내용은 `thursday-cinema/README.md` 참고.
