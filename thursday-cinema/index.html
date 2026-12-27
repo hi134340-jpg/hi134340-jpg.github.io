@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0D0C11">
+<meta name="description" content="목요일엔 목요명화 — 매주 목요일 함께 본 영화를 극장 로비처럼 진열해 둔 영화관 아카이브.">
+<title>목요일엔 목요명화</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AC%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,800;0,900;1,500&family=Noto+Serif+KR:wght@500;700;900&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261227a">
+</head>
+<body>
+
+<!-- 극장 조명 · 필름 그레인 -->
+<div class="ambient" aria-hidden="true">
+  <span class="beam beam-a"></span>
+  <span class="beam beam-b"></span>
+  <span class="grain"></span>
+  <span class="vignette"></span>
+</div>
+
+<!-- ══════════ 마키 헤더 ══════════ -->
+<header class="marquee">
+  <div class="bulbs bulbs-top" aria-hidden="true"></div>
+  <div class="marquee-inner">
+    <p class="kicker">THURSDAY CINEMA &nbsp;·&nbsp; 목요명화 극장</p>
+    <h1 class="marquee-title">
+      <span class="t-thu">목요일엔</span>
+      <span class="t-name">목요명화</span>
+    </h1>
+    <blockquote class="marquee-quote" id="marqueeQuote">
+      <span class="q-mark" aria-hidden="true">“</span>
+      <span id="quoteText">이게 내 인생의 마지막 장면이 되는가. 죽을 땐 눈을 감아야겠군. 당신은? 생이 끝날 때 뭘 보고 싶을 것 같아?</span>
+      <span class="q-mark end" aria-hidden="true">”</span>
+    </blockquote>
+  </div>
+  <div class="bulbs bulbs-bottom" aria-hidden="true"></div>
+</header>
+
+<!-- ══════════ 탭 · 관리자 ══════════ -->
+<nav class="tabs" aria-label="메뉴">
+  <div class="tab-btns" role="tablist" aria-label="목요명화 보기">
+    <button class="tab" type="button" role="tab" id="tab-archive" data-tab="archive" aria-controls="panel-archive" aria-selected="true">
+      <span aria-hidden="true">🎞</span> 상영작 아카이브
+    </button>
+    <button class="tab" type="button" role="tab" id="tab-wishlist" data-tab="wishlist" aria-controls="panel-wishlist" aria-selected="false">
+      <span aria-hidden="true">🎟</span> 상영 예정작
+    </button>
+    <button class="tab" type="button" role="tab" id="tab-stats" data-tab="stats" aria-controls="panel-stats" aria-selected="false">
+      <span aria-hidden="true">🎩</span> 극장 통계
+    </button>
+  </div>
+
+  <div class="admin-zone">
+    <span class="conn" id="connState" role="status" aria-live="polite"><i id="connLed" aria-hidden="true"></i><span id="connText">극장 불을 켜는 중…</span></span>
+    <span class="admin-badge" id="adminBadge" hidden><i aria-hidden="true"></i>관리자 로그인됨</span>
+    <button id="adminLoginBtn" class="btn-auth" type="button" disabled>관리자 로그인</button>
+    <button id="adminLogoutBtn" class="btn-auth subtle" type="button" hidden>로그아웃</button>
+  </div>
+</nav>
+
+<div id="authNotice" class="auth-notice" role="alert" hidden>
+  <span id="authNoticeText"></span>
+  <button id="noticeClose" class="notice-x" type="button" aria-label="안내 닫기">✕</button>
+</div>
+
+<main class="stage">
+
+  <!-- ══════════ 1. 상영작 아카이브 ══════════ -->
+  <section class="panel" id="panel-archive" role="tabpanel" aria-labelledby="tab-archive">
+    <div class="panel-head">
+      <div class="head-line">
+        <h2 class="panel-title">상영작 아카이브</h2>
+        <p class="panel-sub">총 <b id="movieCount">0</b>편 상영 <span class="sep">·</span> 평점 기록 <b id="ratedCount">0</b>편</p>
+      </div>
+      <div class="tools">
+        <label class="search" for="searchInput">
+          <span aria-hidden="true">🔍</span>
+          <input id="searchInput" type="search" placeholder="제목 · 감독 검색" autocomplete="off" spellcheck="false" aria-label="영화 검색">
+        </label>
+        <div class="sort" role="group" aria-label="정렬 방식">
+          <button class="sort-btn is-on" type="button" data-sort="recent" aria-pressed="true">최신 관람순</button>
+          <button class="sort-btn" type="button" data-sort="rating" aria-pressed="false">평점 높은순</button>
+        </div>
+        <button id="addMovieBtn" class="btn gold" type="button" hidden>＋ 새 상영 기록</button>
+      </div>
+    </div>
+
+    <div id="posterWall" class="poster-wall" aria-live="polite"></div>
+    <p id="emptyArchive" class="empty" hidden>🎞 찾는 영화가 상영 목록에 없어요.</p>
+    <p class="foot-note">포스터를 누르면 티켓 모양 상세 카드가 열려요 <span class="sep">·</span> 관리자만 기록을 편집할 수 있어요</p>
+  </section>
+
+  <!-- ══════════ 2. 상영 예정작 ══════════ -->
+  <section class="panel" id="panel-wishlist" role="tabpanel" aria-labelledby="tab-wishlist" hidden>
+    <div class="panel-head">
+      <div class="head-line">
+        <h2 class="panel-title">상영 예정작</h2>
+        <p class="panel-sub">보고 싶은 영화 목록 <span class="sep">·</span> <b id="wishDone">0</b>편 관람 완료 <span class="sep">/</span> <b id="wishTodo">0</b>편 남음</p>
+      </div>
+      <div class="tools">
+        <button id="addWishBtn" class="btn gold" type="button" hidden>＋ 보고 싶은 영화 추가</button>
+      </div>
+    </div>
+
+    <div class="wish-progress" role="progressbar" aria-label="관람 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="wishProgress">
+      <span id="wishBar"></span>
+    </div>
+
+    <div id="wishList" class="wish-groups"></div>
+    <p class="foot-note">상영 예정작 체크는 다은님 Google 계정으로 관리자 로그인했을 때 바꿀 수 있어요</p>
+  </section>
+
+  <!-- ══════════ 3. 극장 통계 ══════════ -->
+  <section class="panel" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+    <div class="panel-head">
+      <div class="head-line">
+        <h2 class="panel-title">극장 통계</h2>
+        <p class="panel-sub">우리의 상영 기록을 숫자로 돌아보기</p>
+      </div>
+    </div>
+    <div id="statsBoard" class="stats-board"></div>
+  </section>
+
+</main>
+
+<footer class="site-foot">
+  <p>🎬 목요일엔 목요명화 <span class="sep">·</span> 매주 목요일, 인생의 마지막 장면이 될 영화 한 편</p>
+</footer>
+
+<!-- ══════════ 영화 상세 모달 (티켓 스텁) ══════════ -->
+<div id="detailWrap" class="modal-wrap" hidden>
+  <div class="modal-backdrop" data-close="detail"></div>
+  <div class="modal ticket-modal" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="detailTitle" tabindex="-1">
+    <button class="modal-x" type="button" data-close="detail" aria-label="닫기">✕</button>
+    <div id="detailCard" class="ticket"></div>
+  </div>
+</div>
+
+<!-- ══════════ 영화 추가 · 수정 모달 ══════════ -->
+<div id="editorWrap" class="modal-wrap" hidden>
+  <div class="modal-backdrop" data-close="editor"></div>
+  <div class="modal editor" id="editorModal" role="dialog" aria-modal="true" aria-labelledby="editorTitle" tabindex="-1">
+    <div class="editor-head">
+      <p class="editor-kicker">목요명화 극장 · 상영 기록</p>
+      <h2 id="editorTitle">새 상영 기록</h2>
+      <button class="modal-x" type="button" data-close="editor" aria-label="닫기">✕</button>
+    </div>
+    <form id="movieForm" novalidate>
+      <div class="editor-grid">
+        <div class="editor-preview">
+          <div class="preview-box" id="editorPreview"></div>
+          <p class="preview-hint" id="editorPreviewHint">포스터 주소를 비워 두면 제목과 감독으로 빈티지 포스터 카드를 만들어 드려요.</p>
+        </div>
+        <div class="editor-fields">
+          <label class="field">
+            <span>제목 <i aria-hidden="true">*</i></span>
+            <input id="fTitle" type="text" maxlength="90" required autocomplete="off" placeholder="영화 제목">
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span>관람 날짜</span>
+              <input id="fDate" type="date">
+            </label>
+            <label class="field">
+              <span>감독 <em>(쉼표로 여러 명)</em></span>
+              <input id="fDirectors" type="text" maxlength="90" autocomplete="off" placeholder="예: 데이빗 핀처, 크리스토퍼 놀란">
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>👤 재희 평점 <em>(0~10)</em></span>
+              <input id="fJaehee" type="number" min="0" max="10" step="0.1" inputmode="decimal" placeholder="예: 8.5">
+            </label>
+            <label class="field">
+              <span>👤 고고 평점 <em>(0~10)</em></span>
+              <input id="fGogo" type="number" min="0" max="10" step="0.1" inputmode="decimal" placeholder="예: 7.8">
+            </label>
+          </div>
+          <label class="field">
+            <span>재희 감상평</span>
+            <textarea id="fJaeheeReview" rows="4" maxlength="4000" placeholder="재희의 한줄평…"></textarea>
+          </label>
+          <label class="field">
+            <span>고고 감상평</span>
+            <textarea id="fGogoReview" rows="4" maxlength="4000" placeholder="고고의 한줄평…"></textarea>
+          </label>
+          <label class="field">
+            <span>포스터 이미지 주소 <em>(선택)</em></span>
+            <input id="fPoster" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://… 또는 posters/파일.jpg">
+          </label>
+          <p class="form-error" id="formError" role="alert" hidden></p>
+          <div class="editor-actions">
+            <button id="editorCancelBtn" class="btn ghost" type="button">취소</button>
+            <button id="editorSaveBtn" class="btn gold" type="submit">저장</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ══════════ 보고 싶은 영화 추가 모달 ══════════ -->
+<div id="wishWrap" class="modal-wrap" hidden>
+  <div class="modal-backdrop" data-close="wish"></div>
+  <div class="modal wish-modal" id="wishModal" role="dialog" aria-modal="true" aria-labelledby="wishTitle" tabindex="-1">
+    <div class="editor-head">
+      <p class="editor-kicker">목요명화 극장 · 상영 예정작</p>
+      <h2 id="wishTitle">보고 싶은 영화 추가</h2>
+      <button class="modal-x" type="button" data-close="wish" aria-label="닫기">✕</button>
+    </div>
+    <form id="wishForm" novalidate>
+      <label class="field">
+        <span>영화 제목 <i aria-hidden="true">*</i></span>
+        <input id="fWish" type="text" maxlength="80" required autocomplete="off" placeholder="예: 화양연화">
+      </label>
+      <p class="form-error" id="wishError" role="alert" hidden></p>
+      <div class="editor-actions">
+        <button class="btn ghost" type="button" data-close="wish">취소</button>
+        <button class="btn gold" type="submit">추가</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="js/defaults.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

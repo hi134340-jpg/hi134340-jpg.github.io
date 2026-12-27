@@ -135,6 +135,17 @@
     }
     .card.milled p { color: #e2b9cb; }
   }
+  .card.cinema {
+    color: #F6EAD2;
+    border-color: rgba(230, 184, 92, .6);
+    background:
+      radial-gradient(120% 90% at 50% -12%, rgba(230, 184, 92, .32), rgba(255, 255, 255, 0) 58%),
+      radial-gradient(90% 80% at 100% 110%, rgba(140, 29, 47, .55), rgba(255, 255, 255, 0) 60%),
+      linear-gradient(160deg, #2b1520 0%, #16101d 52%, #0d0b12 100%);
+    box-shadow: 0 0 0 1px rgba(230, 184, 92, .38), 0 12px 26px -18px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 236, 200, .18);
+  }
+  .card.cinema p { color: #D7C4A4; }
+  .card.cinema .go { color: #E6B85C; }
   .foot { margin: 30px 0 0; font-size: 12.5px; color: var(--quiet); text-align: center; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -171,9 +182,15 @@
       <p>10명의 멤버별 책장 · 완독 배지 · 장르/월별 독서 통계와 차트 — 누구나 구경하고, 다은님만 편집할 수 있어요.</p>
       <span class="go">열기 →</span>
     </a>
+    <a class="card cinema" href="thursday-cinema/">
+      <span class="emblem" aria-hidden="true">🎬</span>
+      <h2>목요일엔 목요명화</h2>
+      <p>매주 목요일 함께 본 영화 아카이브 — 포스터 월, 티켓 스텁 리뷰, 상영 예정작과 극장 통계.</p>
+      <span class="go">열기 →</span>
+    </a>
   </div>
 
-  <p class="foot">2027 · 아침 기사, 만다라트, 북치기박치기클럽, 그리고 밀린 독서 모임</p>
+  <p class="foot">2027 · 아침 기사, 만다라트, 북치기박치기클럽, 밀린 독서 모임, 그리고 목요일엔 목요명화</p>
 </main>
 </body>
 </html>
