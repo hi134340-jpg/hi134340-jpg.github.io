@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
-<title>아침 기사 · 2027 만다라트</title>
+<title>아침 기사 · 2027 만다라트 · 독서모임 책장</title>
 <style>
   :root {
     --ground: #F6F7F9;
@@ -94,6 +94,27 @@
     }
     .card.mandalart p { color: #aedceb; }
   }
+
+  .card.bookshelf {
+    color: #3d2a1a;
+    border-color: #cfa87a;
+    background:
+      radial-gradient(120% 90% at 50% -18%, rgba(255,255,255,.85), rgba(255,255,255,0) 58%),
+      linear-gradient(160deg, #fbf3e3 0%, #ecd9b8 55%, #d9b98a 100%);
+    box-shadow: 0 0 0 1px #d8b587, 0 12px 22px -16px rgba(74,44,18,.6), inset 0 1px 0 #fff;
+  }
+  .card.bookshelf p { color: #6f553b; }
+  @media (prefers-color-scheme: dark) {
+    .card.bookshelf {
+      color: #f6ead6;
+      border-color: rgba(207,168,122,.4);
+      background:
+        radial-gradient(120% 90% at 50% -18%, rgba(230,190,130,.18), rgba(0,0,0,0) 58%),
+        linear-gradient(160deg, #3a2a1b 0%, #2b1e13 55%, #1f150d 100%);
+      box-shadow: 0 0 0 1px rgba(207,168,122,.3), inset 0 1px 0 rgba(255,235,205,.14);
+    }
+    .card.bookshelf p { color: #d3b998; }
+  }
   .foot { margin: 30px 0 0; font-size: 12.5px; color: var(--quiet); text-align: center; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -102,7 +123,7 @@
 <main>
   <header>
     <h1>아침 기사 · 2027 만다라트</h1>
-    <p class="sub">매일 아침 쓰는 두 페이지</p>
+    <p class="sub">매일 아침 쓰는 두 페이지, 그리고 함께 읽은 책들</p>
   </header>
 
   <div class="cards">
@@ -118,9 +139,15 @@
       <p>좋아하는 일로 먹고살기 — 9×9 전체 만다라트, 🔒 다은님 Google 계정 전용 · 실시간 동기화.</p>
       <span class="go">열기 →</span>
     </a>
+    <a class="card bookshelf" href="bookshelf/">
+      <span class="emblem" aria-hidden="true">📚</span>
+      <h2>독서모임 책장</h2>
+      <p>함께 읽은 책을 한 권씩 꽂아 두는 나무 책장 — 누구나 열어 보고, 다은님만 편집할 수 있어요.</p>
+      <span class="go">열기 →</span>
+    </a>
   </div>
 
-  <p class="foot">2027 · 아침 기사와 만다라트</p>
+  <p class="foot">2027 · 아침 기사, 만다라트, 그리고 독서모임 책장</p>
 </main>
 </body>
 </html>

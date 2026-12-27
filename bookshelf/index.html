@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f3e9d6">
+<meta name="description" content="독서모임에서 함께 읽은 책을 한 권씩 꽂아 두는 나무 책장.">
+<title>독서모임 책장</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%9A%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261227">
+</head>
+<body>
+
+<div class="room">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">📖</div>
+      <div class="brand-txt">
+        <p class="eyebrow">우리들의 독서모임</p>
+        <h1>독서모임 책장</h1>
+        <p class="tagline">함께 읽은 책을 한 권씩 꽂아 두는 나무 책장</p>
+      </div>
+    </div>
+
+    <div class="admin-zone">
+      <span id="adminBadge" class="admin-badge" hidden><i aria-hidden="true"></i>관리자로 로그인됨</span>
+      <button id="adminLoginBtn" class="admin-btn" type="button" disabled>관리자 로그인</button>
+      <button id="adminLogoutBtn" class="admin-btn subtle" type="button" hidden>로그아웃</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <span class="count">함께 읽은 책 <b id="bookCount">0</b>권</span>
+      <span class="conn" id="connState" role="status" aria-live="polite"><i id="connLed" aria-hidden="true"></i><span id="connText">책장을 여는 중…</span></span>
+    </div>
+    <button id="addBookBtn" class="add-btn" type="button" disabled title="관리자 로그인 후 책을 추가할 수 있어요">
+      <span aria-hidden="true">＋</span> 책 추가
+    </button>
+  </div>
+
+  <div id="authNotice" class="auth-notice" role="alert" hidden>
+    <span id="authNoticeText"></span>
+    <button id="noticeClose" class="notice-x" type="button" aria-label="안내 닫기">✕</button>
+  </div>
+
+  <main class="stage">
+    <div class="bookcase" aria-label="나무 책장">
+      <div class="bookcase-top">
+        <span class="plaque">함께 읽은 책들</span>
+      </div>
+      <div id="shelfArea" class="bookcase-inner"></div>
+    </div>
+    <p class="foot">책 표지를 누르면 모임 기록을 볼 수 있어요 · 관리자만 편집할 수 있어요</p>
+  </main>
+</div>
+
+<!-- ══════════ 책 상세 모달 ══════════ -->
+<div id="detailWrap" class="modal-wrap" hidden>
+  <div class="modal-backdrop" data-close="detail"></div>
+  <div class="modal detail" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="detailTitle" tabindex="-1">
+    <button class="modal-x" type="button" data-close="detail" aria-label="닫기">✕</button>
+    <div class="detail-body">
+      <div class="detail-cover cover-box" id="detailCover"></div>
+      <div class="detail-info">
+        <p class="detail-kicker">우리 모임이 함께 읽은 책</p>
+        <h2 id="detailTitle"></h2>
+        <p class="detail-meta" id="detailMeta"></p>
+        <p class="detail-date"><span aria-hidden="true">🗓</span> <span id="detailDate"></span></p>
+        <div class="detail-memo">
+          <span class="memo-label">모임 한줄평 · 메모</span>
+          <p id="detailMemo"></p>
+        </div>
+        <div class="detail-actions">
+          <button id="detailCloseBtn" class="btn soft" type="button">닫기</button>
+          <button id="detailEditBtn" class="btn wood" type="button" hidden>수정</button>
+          <button id="detailDeleteBtn" class="btn danger" type="button" hidden>삭제</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 책 추가 · 수정 모달 ══════════ -->
+<div id="editorWrap" class="modal-wrap" hidden>
+  <div class="modal-backdrop" data-close="editor"></div>
+  <div class="modal editor" id="editorModal" role="dialog" aria-modal="true" aria-labelledby="editorTitle" tabindex="-1">
+    <div class="editor-head">
+      <h2 id="editorTitle">책 추가</h2>
+      <button class="modal-x" type="button" data-close="editor" aria-label="닫기">✕</button>
+    </div>
+    <form id="bookForm" novalidate>
+      <div class="editor-grid">
+        <div class="preview-col">
+          <div class="cover-preview cover-box" id="coverPreview"></div>
+          <div class="cover-tools">
+            <label class="file-btn" for="coverFile">🖼 이미지 파일 올리기</label>
+            <input id="coverFile" type="file" accept="image/*" hidden>
+            <button id="coverClearBtn" class="link-btn" type="button">기본 표지로</button>
+          </div>
+          <p class="cover-hint" id="coverHint">표지 이미지를 넣지 않으면 제목과 어울리는 기본 표지를 만들어 드려요.</p>
+          <label class="field small">
+            <span>표지 이미지 주소 (선택)</span>
+            <input id="fCover" type="text" inputmode="url" placeholder="https://… 또는 covers/파일.jpg" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+
+        <div class="fields-col">
+          <label class="field">
+            <span>제목 <i aria-hidden="true">*</i></span>
+            <input id="fTitle" type="text" maxlength="80" required autocomplete="off" placeholder="책 제목">
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span>저자</span>
+              <input id="fAuthor" type="text" maxlength="60" autocomplete="off" placeholder="지은이">
+            </label>
+            <label class="field">
+              <span>출판사 <em>(선택)</em></span>
+              <input id="fPublisher" type="text" maxlength="40" autocomplete="off" placeholder="출판사">
+            </label>
+          </div>
+          <label class="field">
+            <span>읽은 날짜</span>
+            <input id="fDate" type="date">
+          </label>
+          <label class="field">
+            <span>모임 한줄평 · 메모</span>
+            <textarea id="fMemo" rows="4" maxlength="600" placeholder="이 책을 함께 읽고 나눈 이야기, 인상 깊었던 문장…"></textarea>
+          </label>
+          <p class="form-error" id="formError" role="alert" hidden></p>
+          <div class="editor-actions">
+            <button id="editorCancelBtn" class="btn soft" type="button">취소</button>
+            <button id="editorSaveBtn" class="btn wood" type="submit">저장</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="js/defaults.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
