@@ -22,6 +22,7 @@
   --serif: "Noto Serif KR", "Nanum Myeongjo", "Apple SD Gothic Neo", serif;
   --sans: "Noto Sans KR", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --display: "Playfair Display", "Noto Serif KR", Georgia, serif;
+  --editorial: "Gowun Batang", "Nanum Myeongjo", "Noto Serif KR", serif;
 }
 
 * { box-sizing: border-box; }
@@ -101,26 +102,26 @@ img { max-width: 100%; }
 
 .marquee-inner { position: relative; max-width: 880px; margin: 0 auto; padding: 6px 10px 0; }
 .kicker {
-  margin: 0 0 10px; font-family: var(--display); font-weight: 600;
-  font-size: clamp(10.5px, 1.5vw, 13px); letter-spacing: .34em; color: var(--gold);
+  margin: 0 0 12px; padding-left: .4em; font-family: var(--display); font-weight: 600;
+  font-size: clamp(10.5px, 1.5vw, 13px); letter-spacing: .4em; color: var(--gold);
   text-transform: uppercase; opacity: .92;
 }
 .marquee-title {
-  margin: 0; font-family: var(--serif); font-weight: 900; line-height: 1.02;
-  letter-spacing: -0.03em; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 .22em;
+  margin: 0; font-family: var(--editorial); font-weight: 700; line-height: 1.08;
+  letter-spacing: 0.01em; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 .24em;
 }
 .marquee-title .t-thu {
-  font-size: clamp(26px, 5.2vw, 48px); color: var(--cream-2);
-  text-shadow: 0 2px 0 rgba(0, 0, 0, .5);
+  font-weight: 400; font-size: clamp(25px, 5vw, 46px); letter-spacing: 0.03em;
+  color: var(--cream-2); text-shadow: 0 2px 0 rgba(0, 0, 0, .5);
 }
 .marquee-title .t-name {
-  font-size: clamp(42px, 9.4vw, 86px);
+  font-size: clamp(42px, 9.4vw, 86px); letter-spacing: 0.01em;
   background: linear-gradient(180deg, #FFF6DE 0%, #F0CB7C 42%, #D39C3D 74%, #97661F 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 3px 0 rgba(60, 30, 5, .55)) drop-shadow(0 0 26px rgba(230, 184, 92, .38));
+  filter: drop-shadow(0 2px 0 rgba(60, 30, 5, .45)) drop-shadow(0 0 24px rgba(230, 184, 92, .32));
 }
 .marquee-quote {
-  position: relative; margin: 22px auto 0; max-width: 660px;
+  position: relative; margin: 22px auto 0; max-width: 660px; white-space: pre-line;
   font-family: var(--serif); font-weight: 500; font-style: normal;
   font-size: clamp(13.5px, 2.1vw, 17px); line-height: 1.85; color: #EADCC4;
   padding: 0 26px;
